@@ -1,0 +1,43 @@
+# The local stack: Postgres on port 5435 and the Rust gateway on port 8080. Start: docker compose -f infra/docker-compose.yml up -d
+name: rox
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: rox
+      POSTGRES_PASSWORD: localdev
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d rox"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  gateway:
+    image: rust:1-bookworm
+    command: cargo run -p gateway
+    working_dir: /work
+    environment:
+      BETTER_AUTH_URL: http://localhost:3000
+      AUTH_KEYS_URL: http://host.docker.internal:3000/api/auth/jwks
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/rox
+      VOICE_URL: http://host.docker.internal:8090
+      GATEWAY_BIND: 0.0.0.0:8080
+      CARGO_TARGET_DIR: /target
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ../server:/work
+      - cargo:/usr/local/cargo/registry
+      - target:/target
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pg:
+  cargo:
+  target:

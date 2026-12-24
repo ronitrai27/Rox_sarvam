@@ -1,0 +1,31 @@
+/* The look of the whole app: colours, font and focus ring. */
+
+@import "tailwindcss";
+@import "../modules/brand/brand.css";
+@import "../modules/brand/glass.css";
+@import "../modules/auth/auth.css";
+
+:root {
+  --background: #fcfbfa;
+  --foreground: #16130f;
+  --quiet: #6d665f;
+  --coral: #f9633f;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-quiet: var(--quiet);
+  --color-coral: var(--coral);
+  --font-sans: var(--font-figtree);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 3px;
+}

@@ -1,0 +1,31 @@
+//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
+
+use std::{env, error::Error, sync::Arc};
+
+use gateway::routes::{App, router};
+use gateway::token::TokenChecker;
+use sqlx::PgPool;
+use tokio::net::TcpListener;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn Error>> {
+    tracing_subscriber::fmt().init();
+
+    let web_url = env::var("BETTER_AUTH_URL").map_err(|_| "BETTER_AUTH_URL is not set")?;
+    let database_url = env::var("APP_DATABASE_URL").map_err(|_| "APP_DATABASE_URL is not set")?;
+    let keys_url = env::var("AUTH_KEYS_URL").unwrap_or_else(|_| format!("{web_url}/api/auth/jwks"));
+    let voice_url = env::var("VOICE_URL").unwrap_or_else(|_| "http://127.0.0.1:8090".into());
+    let bind = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
+
+    let web_origin = web_url.parse()?;
+    let app = App {
+        tokens: Arc::new(TokenChecker::new(web_url, keys_url)),
+        voice_url,
+        pool: PgPool::connect_lazy(&database_url)?,
+    };
+
+    let listener = TcpListener::bind(&bind).await?;
+    tracing::info!(%bind, "gateway listening");
+    axum::serve(listener, router(app, web_origin)).await?;
+    Ok(())
+}

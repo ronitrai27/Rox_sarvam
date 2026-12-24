@@ -1,0 +1,47 @@
+<p align="center">
+  <img src="client/public/brand/rox-logo.png" alt="ROX" width="220">
+</p>
+
+# ROX
+
+**Tell ROX what you've been avoiding. Wake up to it done.**
+
+Think of one thing you've been putting off all week. Maybe it's an awkward email, or a task you haven't opened. Say it to ROX in Hindi, Gujarati, Punjabi or another Indian language. With Sarvam powering the conversation, ROX gets started in the background while you sleep. In the morning, it tells you what's ready and asks for your go-ahead where it needs one.
+
+Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), track **Stop Procrastinating**.
+
+## How ROX uses Sarvam
+
+| Product | Its job |
+|---|---|
+| **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long histories in the background, and summarises while the agent reflects on its memory |
+| **Saaras v4** (speech to text) | You speak a task to any agent, in an Indian language or code-mixed speech |
+| **Bulbul v4** (text to speech) | Each agent has its own voice and speaks its reports |
+
+## Tech stack
+
+| Part | Built with |
+|---|---|
+| Voice and language | Sarvam |
+| Web app | Next.js |
+| Backend: login check, approvals, every tool call | Rust |
+| Agents | Python, LangGraph |
+| Jobs that survive a crash | Temporal |
+| Connected apps, such as Gmail and Calendar | Composio |
+| A computer and browser for the agents | E2B |
+| Hosting | AWS |
+
+## Run it
+
+You need Docker, [uv](https://docs.astral.sh/uv/), Node.js and pnpm.
+
+1. Copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET`.
+2. Start the database and the backend: `docker compose -f infra/docker-compose.yml up -d`
+3. Create the tables: `uv run db/migrate.py`
+4. Start the web app: `cd client`, then `pnpm install` and `pnpm dev`. Open http://localhost:3000.
+
+How the code is organised: [AGENTS.md](AGENTS.md).
+
+## License
+
+[MIT](LICENSE)

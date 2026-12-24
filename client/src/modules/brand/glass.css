@@ -1,0 +1,43 @@
+/* The glass button: light on the top edge, coral light gathering at the bottom and spilling out below. */
+
+.glass-button {
+  height: 2.75rem;
+  padding: 0 1.4rem;
+  border-radius: 999px;
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+  background:
+    radial-gradient(70% 55% at 68% 112%, var(--coral), transparent),
+    linear-gradient(
+      rgb(110 102 98 / 0.92),
+      rgb(28 23 21 / 0.92) 42%,
+      rgb(38 24 20 / 0.92)
+    );
+  backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.35),
+    inset 0 -1.5px 1px rgb(255 214 196 / 0.9),
+    inset 0 -10px 14px -8px rgb(249 99 63 / 0.75),
+    0 10px 22px -8px rgb(249 99 63 / 0.65);
+  transition:
+    box-shadow 0.25s,
+    transform 0.25s;
+}
+
+.glass-button:hover {
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.45),
+    inset 0 -1.5px 1px rgb(255 226 212 / 1),
+    inset 0 -14px 18px -8px rgb(249 99 63 / 0.9),
+    0 14px 30px -8px rgb(249 99 63 / 0.85);
+}
+
+.glass-button:active {
+  transform: scale(0.97);
+}
+
+.glass-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
