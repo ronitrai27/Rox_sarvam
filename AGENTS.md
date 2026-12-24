@@ -9,7 +9,7 @@ How to work in this repo, for people and coding agents.
 The user talks. The main agent splits what they said into tasks and hands each to a background agent with real tools. The page shows every step live. Anything that leaves the building waits for a yes. In the morning it reports by voice.
 
 - **`/` is the website.** It gets designed later. Until then it opens `/home`.
-- **`/home` is where the agent lives.** It has the header and the agent: the face, the call, its captions and task cards. Nothing else goes in until the owner says so.
+- **`/home` is where the agent lives.** It has the header, the floating glass menu on the left, the connections dialog, and the agent: the face, the call, its captions and task cards. Nothing else goes in until the owner says so.
 - **Login is a dialog in the centre of the same page,** never its own page. The glass **Sign up** button at the top right opens it: a calm nature picture on top, then *Continue with Google* and *Continue as Guest*. No email and password.
 - **The logo is alive.** The O in ROX is a creature with eyes: it blinks, looks around and changes shape. It lives in `client/src/modules/brand/`.
 - **Loading always shows the animated logo in the centre.** Never a spinner.

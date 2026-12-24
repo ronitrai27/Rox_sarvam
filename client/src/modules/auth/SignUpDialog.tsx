@@ -1,6 +1,6 @@
 /** The sign up dialog in the centre of the page: a calm lake on top, two ways in below. */
 import Image from "next/image";
-import { useEffect, useRef } from "react";
+import { Dialog } from "@/modules/brand/Dialog";
 import { GoogleIcon } from "./GoogleIcon";
 import lake from "./lake.webp";
 
@@ -12,19 +12,11 @@ type Props = {
 };
 
 export function SignUpDialog({ error, onGoogle, onGuest, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-
   return (
-    <dialog
-      ref={dialog}
-      closedby="any"
+    <Dialog
+      titleId="sign-up-title"
       onClose={onClose}
-      aria-labelledby="sign-up-title"
-      className="sign-up-dialog m-auto w-[min(26rem,calc(100vw-2rem))] overflow-hidden rounded-[2rem] bg-white text-foreground"
+      className="w-[min(26rem,calc(100vw-2rem))]"
     >
       <Image
         src={lake}
@@ -33,7 +25,6 @@ export function SignUpDialog({ error, onGoogle, onGuest, onClose }: Props) {
         sizes="416px"
         className="aspect-[16/10] w-full object-cover"
       />
-      <CloseButton onClick={() => dialog.current?.close()} />
 
       <div className="px-6 pt-7 pb-4 text-center">
         <h2
@@ -68,25 +59,6 @@ export function SignUpDialog({ error, onGoogle, onGuest, onClose }: Props) {
           Continue as Guest
         </button>
       </div>
-    </dialog>
-  );
-}
-
-function CloseButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-label="Close"
-      onClick={onClick}
-      className="absolute top-3 right-3 grid size-10 cursor-pointer place-items-center rounded-full bg-black/25 text-white backdrop-blur-md transition-colors hover:bg-black/40"
-    >
-      <svg
-        viewBox="0 0 16 16"
-        className="size-4 stroke-current stroke-2"
-        aria-hidden="true"
-      >
-        <path d="M3 3l10 10M13 3L3 13" strokeLinecap="round" />
-      </svg>
-    </button>
+    </Dialog>
   );
 }

@@ -115,16 +115,23 @@ const GESTURES = {
 export type GestureName = keyof typeof GESTURES;
 
 const NAMES = Object.keys(GESTURES) as GestureName[];
-let turn = 0;
+let last: GestureName = "hello";
 
-export const nextGesture = () => NAMES[turn++ % NAMES.length];
+export const idlePause = () => random(10, 20);
+
+export function nextGesture() {
+  const others = NAMES.filter((name) => name !== last);
+  last = others[Math.floor(Math.random() * others.length)];
+  return last;
+}
 
 export function playGesture(body: Body, name: GestureName) {
   if (body.springs.morph.to === 1) return;
   const { kind, hold, move } = GESTURES[name];
   body.mood.want = kind;
   body.mood.until = body.clock + hold;
-  body.nextMove = body.mood.until + random(0.8, 2);
+  body.nextMove =
+    body.clock + (body.mode === "idle" ? idlePause() : hold + random(0.8, 2));
   body.lean = 0;
   body.gaze.until = 0;
   body.springs.smile.to = 0;

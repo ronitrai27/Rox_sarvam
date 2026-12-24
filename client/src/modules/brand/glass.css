@@ -1,4 +1,4 @@
-/* The glass button: light on the top edge, coral light gathering at the bottom and spilling out below. */
+/* The dark glass of the buttons and the menu: light on the top edge, coral light gathering at the bottom and spilling out below. */
 
 .glass-button {
   height: 2.75rem;
@@ -40,4 +40,21 @@
 .glass-button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.glass-dock {
+  border-radius: 999px;
+  background:
+    radial-gradient(130% 3.5rem at 60% 102%, var(--coral), transparent),
+    linear-gradient(
+      rgb(110 102 98 / 0.88),
+      rgb(28 23 21 / 0.86) 4rem,
+      rgb(38 24 20 / 0.88)
+    );
+  backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.35),
+    inset 0 -1.5px 1px rgb(255 214 196 / 0.9),
+    inset 0 -10px 14px -8px rgb(249 99 63 / 0.75),
+    0 16px 30px -10px rgb(249 99 63 / 0.55);
 }

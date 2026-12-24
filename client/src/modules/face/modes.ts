@@ -1,5 +1,6 @@
 /** How the face changes from one mode to another: the headset drops on, the body splits into voice bars, the laptop opens. */
 import type { Body, Mode } from "./body";
+import { idlePause } from "./gestures";
 
 export function changeMode(body: Body, next: Mode) {
   if (next === body.mode) return;
@@ -9,7 +10,7 @@ export function changeMode(body: Body, next: Mode) {
 
   body.mode = next;
   body.forgetPlans();
-  body.nextMove = body.clock + 0.9;
+  body.nextMove = body.clock + (next === "idle" ? idlePause() : 0.9);
   body.lean = 0;
   body.mood.want = 0;
   springs.wide.to = 1;

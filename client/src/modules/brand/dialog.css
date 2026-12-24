@@ -1,20 +1,20 @@
-/* How the sign up dialog appears. */
+/* How a dialog appears. */
 
-.sign-up-dialog {
+.dialog {
   box-shadow: 0 30px 80px -20px rgb(60 30 20 / 0.35);
 }
 
-.sign-up-dialog::backdrop {
+.dialog::backdrop {
   background: rgb(40 28 22 / 0.28);
   backdrop-filter: blur(10px);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sign-up-dialog {
+  .dialog {
     animation: dialog-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.1);
   }
 
-  .sign-up-dialog::backdrop {
+  .dialog::backdrop {
     animation: fade-in 0.25s ease-out;
   }
 }

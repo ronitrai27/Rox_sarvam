@@ -3,7 +3,8 @@
 @import "tailwindcss";
 @import "../modules/brand/brand.css";
 @import "../modules/brand/glass.css";
-@import "../modules/auth/auth.css";
+@import "../modules/brand/dialog.css";
+@import "../modules/connections/marquee.css";
 
 :root {
   --background: #fcfbfa;

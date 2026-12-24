@@ -1,4 +1,4 @@
-/** What the face does by itself: looks around when idle, nods when listening, types when working, and blinks. */
+/** What the face does by itself: plays a gesture now and then when idle, nods when listening, types when working, and blinks. */
 import type { Body } from "./body";
 import { nextGesture, playGesture } from "./gestures";
 import { random } from "./motion";
@@ -6,7 +6,7 @@ import { random } from "./motion";
 export function stepHabits(body: Body) {
   const free = body.springs.morph.x < 0.1 && !body.busy;
   if (body.clock > body.nextMove && free) {
-    if (body.mode === "idle") idle(body);
+    if (body.mode === "idle") playGesture(body, nextGesture());
     if (body.mode === "listening") listen(body);
     if (body.mode === "working") work(body);
   }
@@ -27,30 +27,6 @@ function smile(body: Body) {
   body.after(1, () => {
     body.springs.smile.to = 0;
   });
-}
-
-function idle(body: Body) {
-  if (Math.random() < 0.45) {
-    playGesture(body, nextGesture());
-    return;
-  }
-  const dice = Math.random();
-  if (dice < 0.6) {
-    body.look(random(-0.42, 0.42), random(-0.16, 0.26), random(0.7, 1.8));
-  } else if (dice < 0.75) {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    body.look(0.36 * side, 0.14, 1.6);
-    body.lean = -0.2 * side;
-    body.after(1.5, () => {
-      body.lean = 0;
-    });
-  } else if (dice < 0.9) {
-    body.look(-0.42, 0.05, 0.6);
-    body.after(0.62, () => body.look(0.42, 0.05, 0.8));
-  } else {
-    smile(body);
-  }
-  body.nextMove = body.clock + random(1.3, 2.9);
 }
 
 function listen(body: Body) {

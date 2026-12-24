@@ -47,7 +47,7 @@ export class Body {
   bars = createBars();
   gaze = { x: 0, y: 0, until: 0 };
   lean = 0;
-  nextMove = 1.2;
+  nextMove = 10;
   mood = { kind: 0, want: 0, until: 0 };
   blink = { age: 9, next: 2, twice: false };
   typing = { until: 0, nextKey: 0, leftHand: false };
