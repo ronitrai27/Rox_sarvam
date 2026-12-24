@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- The face on its own, with buttons to try each state. Click the face for a gesture. No backend. The voice page is index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voice face</title>
+<style>
+  :root { --ink: #000; --quiet: #767676; --wash: #f3f4f4; --headset: #0b9166; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: #fff; color: var(--ink); overflow: hidden; }
+  body { font: 500 15px/1 "Segoe UI Variable Text", "SF Pro Text", ui-rounded, system-ui, sans-serif; }
+  #face { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .controls {
+    position: fixed; left: 50%; bottom: max(36px, calc(env(safe-area-inset-bottom) + 20px)); transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .states { position: relative; display: flex; padding: 4px; border-radius: 26px; background: var(--wash); }
+  .pill { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 22px; background: var(--ink); transition: transform .5s cubic-bezier(.3, 1.35, .5, 1), width .5s cubic-bezier(.3, 1.2, .5, 1); }
+  button { font: inherit; border: 0; background: none; color: var(--quiet); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .states button { position: relative; height: 44px; padding: 0 20px; border-radius: 22px; transition: color .25s; }
+  .states button:hover { color: var(--ink); }
+  .states button[aria-checked="true"] { color: #fff; }
+  #play { width: 52px; height: 52px; border-radius: 50%; background: var(--wash); color: var(--ink); display: grid; place-items: center; transition: background .25s, color .25s, scale .2s; }
+  #play:active { scale: .93; }
+  #play[aria-pressed="true"] { background: var(--headset); color: #fff; }
+  #play svg { width: 18px; height: 18px; fill: currentColor; }
+  #play .stop, #play[aria-pressed="true"] .go { display: none; }
+  #play[aria-pressed="true"] .stop { display: block; }
+  :focus-visible { outline: 3px solid var(--headset); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  @media (max-width: 480px) { .controls { gap: 6px; } .states button { padding: 0 10px; font-size: 14px; } #play { width: 44px; height: 44px; } }
+</style>
+</head>
+<body>
+<canvas id="face" role="img" aria-label="Voice agent, idle"></canvas>
+
+<div class="controls">
+  <div class="states" role="radiogroup" aria-label="Agent state">
+    <span class="pill"></span>
+    <button role="radio" data-state="idle" aria-checked="true">Idle</button>
+    <button role="radio" data-state="listening" aria-checked="false" tabindex="-1">Listening</button>
+    <button role="radio" data-state="speaking" aria-checked="false" tabindex="-1">Speaking</button>
+    <button role="radio" data-state="working" aria-checked="false" tabindex="-1">Working</button>
+  </div>
+  <button id="play" aria-pressed="false" aria-label="Play a sample conversation" title="Play a sample conversation">
+    <svg class="go" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 2.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7z"/></svg>
+    <svg class="stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="2.5"/></svg>
+  </button>
+</div>
+
+<script src="face.js"></script>
+<script>
+const $ = (s) => document.querySelector(s), face = voiceFace, order = ["idle", "listening", "speaking", "working"];
+let playing = 0;
+const pill = () => { const b = $('[aria-checked="true"]'); $(".pill").style.cssText = `transform: translateX(${b.offsetLeft}px); width: ${b.offsetWidth}px`; };
+face.onstate = (next) => {
+  document.querySelectorAll("[data-state]").forEach((b) => { const on = b.dataset.state === next; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; });
+  pill();
+};
+function play(on) {
+  clearTimeout(playing);
+  playing = 0;
+  $("#play").setAttribute("aria-pressed", on);
+  $("#play").setAttribute("aria-label", on ? "Stop the sample conversation" : "Play a sample conversation");
+  if (!on) return;
+  const script = [["listening", 5200], ["speaking", 5200], ["listening", 4200], ["speaking", 4600], ["working", 7000], ["idle", 5200]];
+  let i = 0;
+  const go = () => { const [s, ms] = script[i++ % script.length]; face.setState(s); playing = setTimeout(go, ms); };
+  go();
+}
+const choose = (s) => { play(false); face.setState(s); };
+document.querySelectorAll("[data-state]").forEach((b) => b.addEventListener("click", () => choose(b.dataset.state)));
+$("#play").addEventListener("click", () => play(!playing));
+addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if ("1234".includes(e.key)) choose(order[e.key - 1]);
+  const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: 3, ArrowUp: 3 }[e.key];
+  if (dir && e.target.matches("[data-state]")) { e.preventDefault(); choose(order[(order.indexOf(face.state) + dir) % 4]); $('[aria-checked="true"]').focus(); }
+});
+addEventListener("resize", pill);
+pill();
+</script>
+</body>
+</html>

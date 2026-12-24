@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Talk to ROX</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..600&display=swap">
+<style>
+  :root { --ink: #000; --quiet: #6b6b6b; --wash: #f3f4f4; --headset: #0b9166; --stop: #c62a2a; }
+  * { box-sizing: border-box; margin: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; background: #fff; color: var(--ink); overflow: hidden; }
+  body { font: 500 15px/1.4 Inter, "Segoe UI Variable Text", "SF Pro Text", "Nirmala UI", system-ui, sans-serif; }
+  #face { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .nogl { position: fixed; top: 25%; width: 100%; padding: 0 24px; text-align: center; }
+
+  main { position: fixed; left: 50%; top: 58%; bottom: 148px; width: min(680px, 100% - 40px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+  #you { color: var(--quiet); max-width: 52ch; }
+  #said { font-size: clamp(20px, 3.2vw, 28px); line-height: 1.38; font-weight: 600; text-wrap: balance; overflow-wrap: anywhere; max-height: 100%; overflow-y: auto; }
+  #said.live { color: var(--quiet); }
+  #note { color: var(--quiet); min-height: 21px; }
+  #note.bad { color: var(--stop); }
+
+  /* a job: black tile with a pixel animation per kind of work, then the title, the steps and the result */
+  #jobs { position: fixed; z-index: 2; top: 20px; right: 20px; max-height: calc(100% - 40px); width: 340px; overflow-y: auto; list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+  #jobs li { background: var(--wash); border-radius: 22px; padding: 14px; display: grid; gap: 12px; font-size: 14px; overflow-wrap: anywhere; pointer-events: auto; }
+  #jobs li > * { min-width: 0; }
+  .head { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+  .head b { display: block; font-size: 15px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .head p { color: var(--quiet); line-height: 1.35; }
+  .head time { align-self: start; padding-top: 3px; color: var(--quiet); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .tile { width: 48px; height: 48px; border-radius: 14px; background: #000; color: #fff; display: grid; place-items: center; }
+  .px { display: grid; grid-template-columns: repeat(3, 8px); gap: 1.5px; }
+  .px i { height: 8px; border-radius: 1.5px; background: var(--c); opacity: .22; }
+  .px i[style] { animation: px 1.35s ease-in-out infinite; }
+  @keyframes px { 0%, 70%, 100% { opacity: .22; } 25% { opacity: 1; } }
+  .steps { list-style: none; padding: 0 2px; display: grid; gap: 8px; }
+  #jobs .steps li { all: unset; display: grid; grid-template-columns: 18px minmax(0, 1fr) 16px; gap: 10px; align-items: center; color: var(--quiet); }
+  #jobs .steps li.now { color: var(--ink); }
+  .steps svg { width: 18px; height: 18px; stroke-width: 1.75; }
+  .steps svg:last-child { width: 16px; height: 16px; stroke-width: 2.5; color: var(--headset); }
+  .steps .refused svg:last-child { color: var(--stop); }
+  .result { line-height: 1.5; padding: 0 2px; }
+  .failed .result { color: var(--stop); }
+  .result summary { cursor: pointer; list-style: none; }
+  .result summary::-webkit-details-marker { display: none; }
+  .result summary span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .result summary::after { content: "Show all"; font-weight: 600; }
+  .result[open] summary span { -webkit-line-clamp: none; }
+  .result[open] summary::after { content: "Show less"; }
+  #jobs .waiting { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
+  #jobs dl { display: grid; gap: 2px; max-height: min(240px, 26vh); overflow-y: auto; padding: 0 2px; }
+  #jobs dt { color: var(--quiet); font-size: 13px; }
+  #jobs dd { margin: 0 0 6px; white-space: pre-line; }
+  .ask { display: flex; gap: 8px; }
+  .ask button { flex: 1; min-height: 46px; border-radius: 23px; background: var(--wash); font-weight: 600; }
+  .ask button:first-child { background: var(--ink); color: #fff; }
+  .ask button:disabled { opacity: .5; }
+  .ask .more { display: none; }
+  @media (max-width: 960px) {                          /* phone: one small card at the top, nothing else */
+    main { bottom: calc(112px + env(safe-area-inset-bottom)); gap: 10px; }
+    #jobs { top: max(10px, env(safe-area-inset-top)); right: 10px; left: 10px; width: auto; max-width: 520px; margin: 0 auto; max-height: 70%; }
+    #jobs > li { padding: 10px; border-radius: 20px; gap: 10px; background: #f3f4f4f5; }
+    #jobs > li:not(.top), #jobs .steps, #jobs .result { display: none; }
+    .head time { align-self: center; padding: 0 4px 0 0; }
+    .head b { -webkit-line-clamp: 1; }
+    #jobs dl:not(.all) { display: none; }
+    #jobs dl { max-height: 40vh; }
+    .ask button { min-height: 44px; }
+    .ask .more { display: block; flex: 0 1 auto; padding: 0 16px; background: none; color: var(--quiet); }
+    .oncall .options { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .px i[style] { animation: none; opacity: .9; } }
+
+  footer { position: fixed; left: 0; right: 0; bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px)); display: grid; justify-items: center; gap: 16px; }
+  .talk { display: flex; gap: 14px; }
+  button, select { font: inherit; color: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .talk button { height: 56px; min-width: 56px; border-radius: 28px; background: var(--wash); display: grid; place-items: center; transition: background .2s, color .2s, scale .15s; }
+  .talk button:active { scale: .94; }
+  .talk button:disabled { opacity: .55; cursor: default; }
+  #start { background: var(--ink); color: #fff; padding: 0 30px; font-weight: 600; }
+  #cards { position: relative; }
+  #cards[aria-pressed="false"] { color: var(--quiet); }
+  #cards.asks::after { content: ""; position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%; background: #f59e0b; border: 2px solid #fff; }
+  #mute[aria-pressed="true"] { background: var(--stop); color: #fff; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .options { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 20px; color: var(--quiet); }
+  .options label { display: flex; align-items: center; gap: 7px; min-height: 32px; cursor: pointer; }
+  .options select { background: none; color: var(--ink); padding: 4px 2px; }
+  .options button { background: none; min-height: 32px; text-decoration: underline; text-underline-offset: 3px; }
+  .options a { color: inherit; line-height: 32px; text-underline-offset: 3px; }
+  .options button:disabled { opacity: .5; cursor: default; }
+  .options input { width: 16px; height: 16px; accent-color: var(--headset); }
+  :focus-visible { outline: 3px solid var(--headset); outline-offset: 3px; border-radius: 8px; }
+  .talk :focus-visible { border-radius: 28px; }
+</style>
+</head>
+<body>
+<canvas id="face" role="img" aria-label="Voice agent" data-cy=".32" data-fit="6.4"></canvas>
+
+<ul id="jobs" aria-label="Background jobs"></ul>
+
+<main>
+  <p id="you" dir="auto"></p>
+  <p id="said" dir="auto" aria-live="polite"></p>
+  <p id="note" role="status">Ask ROX anything in Punjabi, Hindi, English or another Indian language.</p>
+</main>
+
+<footer>
+  <div class="talk">
+    <button id="start">Start talking</button>
+    <button id="mute" aria-pressed="false" aria-label="Mute microphone" title="Mute microphone" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>
+    </button>
+    <button id="cards" aria-pressed="true" aria-controls="jobs" aria-label="Hide tasks" title="Hide tasks" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></svg>
+    </button>
+    <button id="end" aria-label="End call" title="End call" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="options">
+    <label>Language
+      <select id="language">
+        <option value="auto">Detect</option><option value="pa-IN">Punjabi</option><option value="hi-IN">Hindi</option><option value="en-IN">English</option>
+        <option value="bn-IN">Bengali</option><option value="gu-IN">Gujarati</option><option value="kn-IN">Kannada</option><option value="ml-IN">Malayalam</option>
+        <option value="mr-IN">Marathi</option><option value="or-IN">Odia</option><option value="ta-IN">Tamil</option><option value="te-IN">Telugu</option><option value="ur-IN">Urdu</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="noise" checked> Reduce noise</label>
+    <button id="echo" hidden>Test echo</button>
+    <a id="phone" href="/phone" target="_blank" hidden>Open on phone</a>
+  </div>
+</footer>
+
+<audio id="agent" autoplay></audio>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.js" integrity="sha384-g+JnYDMRw2v8aUuqGfwPsYxX6Zm+G0OyBebeLZJV60vNdvpbiNvrywpMOVpM5j0b" crossorigin="anonymous"></script>
+<script src="face.js"></script>
+<script src="voice.js"></script>
+</body>
+</html>

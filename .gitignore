@@ -11,8 +11,8 @@ __pycache__/
 .ruff_cache/
 
 # only on this machine
-agent/preview/
-agent/tests/
+# agent/preview/
+# agent/tests/
 agent/out/
 docs/
 .claude/
