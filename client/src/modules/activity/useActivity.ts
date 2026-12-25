@@ -1,4 +1,4 @@
-/** The user's jobs, live. Opens the panel by itself when a job starts or needs an answer. */
+/** The user's jobs, live. On a laptop the panel opens by itself when a job starts or needs an answer. */
 import { useCallback, useEffect, useState } from "react";
 import { gateway, Problem } from "@/lib/gateway";
 import { followEvents } from "./followEvents";
@@ -6,6 +6,8 @@ import { learn } from "./learn";
 import type { GatewayEvent, Job } from "./types";
 
 const OPENS_THE_PANEL = ["queued", "asking"];
+
+const laptop = () => window.matchMedia("(min-width: 64rem)");
 
 export function useActivity(signedIn: boolean) {
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -29,7 +31,8 @@ export function useActivity(signedIn: boolean) {
         if (name === "step" && !live) past.push(data);
         if (name === "step" && live) {
           setJobs((before) => learn(before, data));
-          if (OPENS_THE_PANEL.includes(data.kind)) setOpen(true);
+          if (laptop().matches && OPENS_THE_PANEL.includes(data.kind))
+            setOpen(true);
         }
         if (name === "ready" && !live) {
           live = true;
@@ -37,13 +40,21 @@ export function useActivity(signedIn: boolean) {
           past = [];
           setJobs(story);
           setReady(true);
-          if (story.some((job) => job.state === "waiting")) setOpen(true);
+          if (laptop().matches && story.some((job) => job.state === "waiting"))
+            setOpen(true);
         }
       },
       setOnline,
     );
     return () => stop.abort();
   }, [signedIn]);
+
+  useEffect(() => {
+    const screen = laptop();
+    const closeWhenSmall = () => !screen.matches && setOpen(false);
+    screen.addEventListener("change", closeWhenSmall);
+    return () => screen.removeEventListener("change", closeWhenSmall);
+  }, []);
 
   const send = useCallback(async (job: Job, what: string, body: object) => {
     setProblem("");

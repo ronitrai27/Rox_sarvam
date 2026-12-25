@@ -1,4 +1,4 @@
-/* The activity panel: it slides in from its edge, and a thin line joins the steps of a job. */
+/* The activity panel slides in from its edge, a thin line joins the steps of a job, and the pixels of the toast light up in a wave. */
 
 .step:not(:last-child)::before {
   content: "";
@@ -17,6 +17,32 @@
 @media (prefers-reduced-motion: no-preference) {
   .activity-panel {
     animation: panel-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .activity-toast {
+    animation: toast-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pixel {
+    animation: pixel 1.35s ease-in-out infinite;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+}
+
+@keyframes pixel {
+  0%,
+  70%,
+  100% {
+    opacity: 0.2;
+  }
+  25% {
+    opacity: 1;
   }
 }
 
