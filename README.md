@@ -8,15 +8,37 @@
 
 Think of one thing you've been putting off all week. Maybe it's an awkward email, or a task you haven't opened. Say it to ROX in Hindi, Gujarati, Punjabi or another Indian language. With Sarvam powering the conversation, ROX gets started in the background while you sleep. In the morning, it tells you what's ready and asks for your go-ahead where it needs one.
 
+<p align="center">
+  <img src=".github/screens.webp" alt="Four phone screens of ROX: it listens to a question in Hindi, works on a laptop, answers, and shows every step it took" width="100%">
+</p>
+
 Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), track **Stop Procrastinating**.
 
+## 12 connections, 7 live today
+
+<p>
+  <img src="client/public/apps/gmail.png" alt="Gmail" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/google-calendar.png" alt="Google Calendar" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/google-tasks.png" alt="Google Tasks" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/notion.svg" alt="Notion" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/slack.svg" alt="Slack" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/calendly.svg" alt="Calendly" height="40">&nbsp;&nbsp;
+  <img src="client/public/apps/linear.png" alt="Linear" height="40">
+</p>
+
+- **Live:** Gmail, Google Calendar, Google Tasks, Notion, Slack, Calendly and Linear. Hacker News is built in and needs no login.
+- **Coming next:** Apollo, Clay, Ahrefs, BuzzSearch and Exa.
+- **35 actions** for the agents. Sending, posting and deleting always wait for your yes.
+
 ## How ROX uses Sarvam
+
+ROX runs on four Sarvam products: **Sarvam 105B, Saaras, Prism and Bulbul**.
 
 | Product | Its job |
 |---|---|
 | **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long histories in the background, and summarises while the agent reflects on its memory |
 | **Saaras v4** (speech to text) | You speak a task to any agent, in an Indian language or code-mixed speech |
-| **Prism** (fast decisions) | Tells which language you just spoke, so ROX answers in it |
+| **Sarvam Prism** (fast decisions) | Tells which language you just spoke, also when Punjabi arrives in Latin letters, so ROX answers in it |
 | **Bulbul v4** (text to speech) | Each agent has its own voice and speaks its reports |
 
 ## Tech stack
@@ -24,6 +46,7 @@ Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackath
 | Part | Built with |
 |---|---|
 | Voice and language | Sarvam |
+| Live voice call, over WebRTC | LiveKit |
 | Web app | Next.js |
 | Backend: login check, approvals, every tool call | Rust |
 | Agents | Python, LangGraph |
