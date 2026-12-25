@@ -10,7 +10,7 @@ import { useAgent } from "./useAgent";
 export function Agent({ signedIn }: { signedIn: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [language, setLanguage] = useState("auto");
-  const { view, faceless, call } = useAgent(canvas);
+  const { view, faceless, call, microphone } = useAgent(canvas);
 
   function changeLanguage(code: string) {
     setLanguage(code);
@@ -39,6 +39,7 @@ export function Agent({ signedIn }: { signedIn: boolean }) {
         <Controls
           signedIn={signedIn}
           view={view}
+          microphone={microphone}
           language={language}
           onLanguage={changeLanguage}
           onStart={() => call.current?.start(language)}

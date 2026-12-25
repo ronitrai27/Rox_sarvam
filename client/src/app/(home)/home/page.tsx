@@ -7,11 +7,15 @@ import { Header } from "@/modules/home/Header";
 
 export default async function HomePage({ searchParams }: PageProps<"/home">) {
   const session = await auth.api.getSession({ headers: await headers() });
-  const { error } = await searchParams;
+  const { error, connected } = await searchParams;
 
   return (
     <>
-      <Header user={session?.user} error={error?.toString()} />
+      <Header
+        user={session?.user}
+        error={error?.toString()}
+        cameBack={Boolean(connected)}
+      />
       <Dock />
       <Agent signedIn={Boolean(session)} />
     </>

@@ -42,6 +42,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 | Frontier model | The agents' first choice for planning and calling tools |
 | Sarvam 105B (`sarvam-105b-conversations`) | The fallback when the frontier model hits its limit or gets slow. Also shortens long histories, and summarises while the agent reflects on its memory |
 | Saaras v4 (`saaras:v4`) | Speech to text: the user speaks a task to any agent, in an Indian language or mixed speech |
+| Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it |
 | Bulbul v4 (`bulbul:v4-flash`) | Text to speech: each agent has its own voice and speaks its reports |
 
 - Read https://docs.sarvam.ai/llms.txt before writing Sarvam code.
@@ -66,6 +67,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 Database and gateway, from the root folder:
 - Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET`
 - Start both: `docker compose -f infra/docker-compose.yml up -d` (Postgres on 5435, gateway on http://localhost:8080)
+- Connecting apps needs `COMPOSIO_API_KEY` in `.env`: platform.composio.dev, your project, Settings, API Keys
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
 
@@ -73,7 +75,7 @@ Voice server, from `agent/`. It needs `SARVAM_API_KEY` in `.env`:
 - Once: `uv sync`, then `uv run python -m voice.setup` (downloads LiveKit and the Silero voice detector)
 - Run: `uv run --env-file ../.env python -m voice.server`, then press **Start talking** on the page
 - Free tests: `uv run pytest tests/test_ears.py tests/test_conversation.py tests/subagents -q`
-- Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running
+- Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running. Add `languages` for one call in ten languages
 
 Page, from `client/`: `pnpm dev`, `pnpm lint`, `pnpm build`. Open http://localhost:3000.
 Google login needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, with `http://localhost:3000/api/auth/callback/google` as the redirect address.

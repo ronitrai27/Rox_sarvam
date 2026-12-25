@@ -1,4 +1,4 @@
-"""Small free checks on words: which language is spoken, is it only a "haan", and where a sentence ends."""
+"""Small free checks on words: which language a script belongs to, is it only a "haan", and where a sentence ends."""
 
 import re
 
@@ -15,7 +15,7 @@ NAMES = {
     "od-IN": "Odia",
     "ta-IN": "Tamil",
     "te-IN": "Telugu",
-    "ur-IN": "Hindi",
+    "ur-IN": "Urdu, with its words written in Devanagari letters",
 }
 SCRIPTS = [
     ("\u0a00", "\u0a7f", "pa-IN"),
@@ -29,16 +29,8 @@ SCRIPTS = [
     ("\u0d00", "\u0d7f", "ml-IN"),
 ]
 LISTENING = set(
-    ["hmm", "hm", "mm", "mhm", "uh", "huh", "yeah", "yes", "ok", "okay", "right", "haan", "han", "haa", "ha", "haanji", "hanji", "ji", "accha", "acha", "achha", "theek", "thik", "hai", "sahi", "हाँ", "हां", "हा", "जी", "हम्म", "हूँ", "हूं", "अच्छा", "ठीक", "है", "सही", "ओके", "ਹਾਂ", "ਹਾਂਜੀ", "ਜੀ", "ਹੰਮ", "ਅੱਛਾ", "ਠੀਕ", "ਹੈ", "ਸਹੀ", "ਓਕੇ"]
+    ["hmm", "hm", "mm", "mhm", "uh", "huh", "yeah", "yes", "ok", "okay", "right", "haan", "han", "haa", "ha", "haanji", "hanji", "ji", "accha", "acha", "achha", "theek", "thik", "hai", "sahi", "हाँ", "हां", "हा", "जी", "हम्म", "हूँ", "हूं", "अच्छा", "ठीक", "है", "सही", "ओके", "ਹਾਂ", "ਹਾਂਜੀ", "ਜੀ", "ਹੰਮ", "ਅੱਛਾ", "ਠੀਕ", "ਹੈ", "ਸਹੀ", "ਓਕੇ", "હા", "હાં", "হ্যাঁ", "হুম", "हो", "होय", "అవును", "ఆఁ", "சரி", "ஆமா", "ಹೌದು", "ಹ್ಞೂಂ", "അതെ", "ہاں", "جی"]
 )
-PUNJABI = set(
-    ["ajj", "nu", "di", "da", "diyan", "vich", "vichon", "tusi", "tussi", "tuhada", "tuhanu", "tenu", "mainu", "menu", "kiddan", "kidda", "kiven", "haanji", "hanji", "tera", "teri", "haal", "kithe", "dasso", "dass", "karde", "kardi", "rahi", "hain", "hor", "te", "kujh", "changa", "changi", "sat", "sri", "akal", "ohna", "ehna", "naal", "layi", "hunn"]
-)
-HINDI = set(
-    ["aaj", "kal", "kya", "kyun", "kaise", "kaisi", "kaisa", "hai", "hain", "ho", "hoon", "hun", "mera", "meri", "mere", "mujhe", "tum", "tumhara", "tumhari", "aap", "aapka", "aapki", "kaun", "kaunsa", "sa", "sabse", "karo", "karna", "kar", "raha", "rahi", "nahi", "nahin", "haan", "ki", "ka", "ke", "ko", "se", "mein", "aur", "batao", "dekho", "bhejo", "do", "abhi", "kab", "kahan", "kitne", "kitna", "wala", "wale", "chahiye", "yaar"]
-)
-
-
 def split_words(text: str) -> list[str]:
     return [word for word in re.split(r"[\s.,!?।…\"“”;:\-]+", text.lower().replace("’", "'")) if word]
 
@@ -48,22 +40,16 @@ def is_listening_noise(text: str) -> bool:
     return 0 < len(words) <= 3 and all(word in LISTENING for word in words)
 
 
-def spoken_language(text: str, code: str) -> str:
-    if code != "en-IN":
-        return code
-    words = split_words(text)
-    punjabi = sum(word in PUNJABI for word in words)
-    hindi = sum(word in HINDI for word in words)
-    if not punjabi + hindi or (punjabi + hindi) * 3 < len(words):
-        return code
-    return "pa-IN" if punjabi else "hi-IN"
+def script_language(text: str) -> str | None:
+    for first, last, code in SCRIPTS:
+        if sum(first <= letter <= last for letter in text) > len(text) / 5:
+            return code
+    return None
 
 
 def written_language(text: str, spoken: str) -> str:
-    for first, last, code in SCRIPTS:
-        if sum(first <= letter <= last for letter in text) > len(text) / 5:
-            return "mr-IN" if code == "hi-IN" and spoken == "mr-IN" else code
-    return "en-IN"
+    code = script_language(text) or "en-IN"
+    return "mr-IN" if code == "hi-IN" and spoken == "mr-IN" else code
 
 
 def clean(text: str) -> str:

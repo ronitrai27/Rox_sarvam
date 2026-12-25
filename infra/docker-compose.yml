@@ -20,6 +20,7 @@ services:
     image: rust:1-bookworm
     command: cargo run -p gateway
     working_dir: /work
+    env_file: ../.env
     environment:
       BETTER_AUTH_URL: http://localhost:3000
       AUTH_KEYS_URL: http://host.docker.internal:3000/api/auth/jwks

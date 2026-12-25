@@ -12,6 +12,7 @@ from agents.history import History
 from agents.orchestrator import Orchestrator, sarvam
 from voice.conversation import Conversation
 from voice.ears import FRAME_MS, Ears
+from voice.language import LanguageCheck
 from voice.mouth import SAMPLE_RATE
 from voice.stt import SarvamSTT
 from voice.tts import SarvamTTS
@@ -46,6 +47,7 @@ class Call:
         self.speaker = rtc.AudioSource(SAMPLE_RATE, 1, queue_size_ms=200)
         self.stt = SarvamSTT(sarvam_key, self._on_text, self._on_problem, language, keyterms=["ROX"])
         self.tts = SarvamTTS(sarvam_key)
+        self.languages = LanguageCheck(sarvam_key)
         self.ears = Ears(self.stt, self._on_ears)
         self.conversation = Conversation(
             self.ears,
@@ -53,6 +55,7 @@ class Call:
             self.tts,
             Orchestrator(),
             History(user_id, sarvam(max_tokens=600)),
+            self.languages,
             self.tell_page,
             language,
         )
@@ -82,6 +85,7 @@ class Call:
                 task.cancel()
             await asyncio.gather(*self.tasks, return_exceptions=True)
             await self.tts.close()
+            await self.languages.close()
             await self.room.disconnect()
             log.info("call over: %d turns, %.0f s heard, %d letters spoken", self.ears.turns, self.stt.seconds, self.tts.letters)
 
@@ -112,6 +116,7 @@ class Call:
             return
         if isinstance(message, dict) and message.get("type") == "language" and message.get("code") in LANGUAGES:
             self.stt.set_language(message["code"])
+            self.conversation.set_language(message["code"])
 
     async def _listen(self, track: rtc.Track) -> None:
         vad = SileroVAD()

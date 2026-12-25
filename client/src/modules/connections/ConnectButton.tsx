@@ -1,12 +1,16 @@
-/** The Connect button in the header. It opens the connections dialog. */
+/** The Connect button in the header. It opens the connections dialog, also when the user comes back from an app's login. */
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { GlassButton } from "@/modules/brand/GlassButton";
 import { ConnectionsDialog } from "./ConnectionsDialog";
 
-export function ConnectButton() {
-  const [open, setOpen] = useState(false);
+export function ConnectButton({ cameBack }: { cameBack: boolean }) {
+  const [open, setOpen] = useState(cameBack);
+
+  useEffect(() => {
+    if (cameBack) window.history.replaceState(null, "", "/home");
+  }, [cameBack]);
 
   return (
     <>

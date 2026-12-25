@@ -16,6 +16,7 @@ Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackath
 |---|---|
 | **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long histories in the background, and summarises while the agent reflects on its memory |
 | **Saaras v4** (speech to text) | You speak a task to any agent, in an Indian language or code-mixed speech |
+| **Prism** (fast decisions) | Tells which language you just spoke, so ROX answers in it |
 | **Bulbul v4** (text to speech) | Each agent has its own voice and speaks its reports |
 
 ## Tech stack

@@ -15,6 +15,10 @@ pub enum Error {
     VoiceDown(reqwest::Error),
     #[error("every voice line is taken")]
     VoiceBusy,
+    #[error("Composio did not answer: {0}")]
+    AppsDown(reqwest::Error),
+    #[error("this app cannot be connected")]
+    UnknownApp,
     #[error("database: {0}")]
     Database(#[from] sqlx::Error),
 }
@@ -27,6 +31,11 @@ impl IntoResponse for Error {
             Error::VoiceDown(_) => {
                 tracing::error!(error = %self, "no voice");
                 (StatusCode::BAD_GATEWAY, "voice is not available").into_response()
+            }
+            Error::UnknownApp => (StatusCode::NOT_FOUND, "this app cannot be connected").into_response(),
+            Error::AppsDown(_) => {
+                tracing::error!(error = %self, "no apps");
+                (StatusCode::BAD_GATEWAY, "apps are not available").into_response()
             }
             Error::LoginKeys(_) | Error::Database(_) => {
                 tracing::error!(error = %self, "request failed");

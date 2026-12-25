@@ -1,10 +1,11 @@
 /** The words of the call: what you said, what ROX answers, and one line about what is happening. */
+import { Connecting } from "./Connecting";
 import { SmoothText } from "./SmoothText";
 import type { CallView } from "./types";
 
 const ROX_WORD_DELAY = 70;
 
-export function Captions({ before, said, hint, problem }: CallView) {
+export function Captions({ status, before, said, hint, problem }: CallView) {
   const byRox = said.who === "rox";
 
   return (
@@ -34,7 +35,10 @@ export function Captions({ before, said, hint, problem }: CallView) {
         </p>
       ) : (
         <output key={hint} className="caption-line text-balance text-quiet">
-          {hint}
+          {status === "connecting" && <Connecting />}
+          <span className={status === "connecting" ? "sr-only" : ""}>
+            {hint}
+          </span>
         </output>
       )}
     </div>

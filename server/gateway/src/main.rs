@@ -1,7 +1,8 @@
-//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
+//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
 
 use std::{env, error::Error, sync::Arc};
 
+use gateway::composio::{self, Composio};
 use gateway::routes::{App, router};
 use gateway::token::TokenChecker;
 use sqlx::PgPool;
@@ -17,10 +18,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let voice_url = env::var("VOICE_URL").unwrap_or_else(|_| "http://127.0.0.1:8090".into());
     let bind = env::var("GATEWAY_BIND").unwrap_or_else(|_| "127.0.0.1:8080".into());
 
+    let composio_key = env::var("COMPOSIO_API_KEY").map_err(|_| "COMPOSIO_API_KEY is not set")?;
+
     let web_origin = web_url.parse()?;
     let app = App {
-        tokens: Arc::new(TokenChecker::new(web_url, keys_url)),
+        tokens: Arc::new(TokenChecker::new(web_url.clone(), keys_url)),
+        web_url,
         voice_url,
+        composio: Arc::new(Composio::new(composio::API.into(), composio_key)),
         pool: PgPool::connect_lazy(&database_url)?,
     };
 

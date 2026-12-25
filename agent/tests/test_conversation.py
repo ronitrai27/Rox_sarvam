@@ -11,7 +11,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from agents.history import COMPACT_AFTER, KEEP, History
 from agents.orchestrator import Orchestrator
 from voice.conversation import Conversation
-from voice.words import cut_sentences, is_listening_noise, spoken_language, written_language
+from voice.language import LanguageCheck
+from voice.words import cut_sentences, is_listening_noise, script_language, written_language
 
 LONG = "One two three four five six seven eight nine ten. " * 6
 
@@ -67,13 +68,27 @@ class FakeEars:
     rox_talking = False
 
 
+class FakeLanguages:
+    async def warm(self):
+        pass
+
+    async def find(self, _text, _so_far):
+        return "en-IN"
+
+
 class Live:
     def __init__(self, answers, saver=None, wait=0):
         self.events, self.model = [], Model(answers=answers, seen=[], wait=wait)
         self.history = History("user-1", self.model, saver or InMemorySaver())
         self.speaker, self.tts = FakeSpeaker(), FakeTTS()
         self.talk = Conversation(
-            FakeEars(), self.speaker, self.tts, Orchestrator(self.model), self.history, self.events.append, "en-IN"
+            FakeEars(),
+            self.speaker,
+            self.tts,
+            Orchestrator(self.model),
+            self.history,
+            FakeLanguages(),
+            self.events.append,
         )
 
     async def __aenter__(self):
@@ -257,10 +272,29 @@ def test_word_checks():
     assert all(map(is_listening_noise, ["Haan.", "hmm", "ਹਾਂਜੀ", "अच्छा, ठीक है", "Okay."]))
     assert not any(map(is_listening_noise, ["haan but wait", "रुको", "", "stop"]))
     assert written_language("ਮੈਂ GitHub ਦੇਖ ਰਹੀ ਹਾਂ", "en-IN") == "pa-IN" and written_language("Sure", "hi-IN") == "en-IN"
-    assert spoken_language("aaj kaisi ho?", "en-IN") == "hi-IN"
-    assert spoken_language("ajj ki haal hai tera?", "en-IN") == "pa-IN"
-    assert spoken_language("Send it to Karan", "en-IN") == "en-IN"
+    assert script_language("నాకు email చెప్పు") == "te-IN" and script_language("Tuhanu pata nahi") is None
     assert cut_sentences("Got it. Dr. Rao is at 10.30 today. ठीक है। And") == (
         ["Got it.", "Dr. Rao is at 10.30 today.", "ठीक है।"],
         "And",
     )
+
+
+def test_the_language_check_only_asks_when_the_letters_are_not_enough():
+    async def go():
+        languages, asked = LanguageCheck("no key"), []
+
+        async def ask(text, choices):
+            asked.append(text)
+            if text == "slow one here":
+                await asyncio.sleep(5)
+            return "pa-IN"
+
+        languages._ask = ask
+        assert await languages.find("నాకు చెప్పు", None) == "te-IN" and not asked
+        assert await languages.find("Tuhanu pata nahi", "en-IN") == "pa-IN"
+        assert await languages.find("मैनूं दस्सो की करां", None) == "pa-IN"
+        assert await languages.find("okay ROX", "gu-IN") == "gu-IN" and len(asked) == 2
+        assert await languages.find("slow one here", "hi-IN") == "hi-IN"
+        await languages.close()
+
+    run(go)

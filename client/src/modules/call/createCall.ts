@@ -21,16 +21,25 @@ const MICROPHONE = {
   autoGainControl: true,
 };
 
+const FALL_PER_SECOND = 2.5;
+const ROOM_NOISE = 0.08;
+
 const isActive = (task: Task) =>
   task.state === "running" || task.state === "waiting";
 
-export function createCall(face: Face | null, show: (view: CallView) => void) {
+export function createCall(
+  face: Face | null,
+  show: (view: CallView) => void,
+  fillMicrophone: (level: number) => void,
+) {
   let view = NO_CALL;
   let room: Room | null = null;
   let audio: AudioContext | null = null;
   let awake: WakeLockSentinel | null = null;
   let you = () => 0;
   let rox = () => 0;
+  let filled = 0;
+  let lastFrame = 0;
   let talking = false;
   let resting = 0;
   let atRest = true;
@@ -56,8 +65,17 @@ export function createCall(face: Face | null, show: (view: CallView) => void) {
     }, ms);
   }
 
-  function followVoices() {
-    face?.setLoudness(talking ? rox() : you());
+  function followVoices(now = performance.now()) {
+    const fallen = ((now - lastFrame) / 1000) * FALL_PER_SECOND;
+    lastFrame = now;
+    const loudness = you();
+    face?.setLoudness(talking ? rox() : loudness);
+    filled = Math.max(
+      view.muted ? 0 : (loudness - ROOM_NOISE) * 1.3,
+      filled - fallen,
+      0,
+    );
+    fillMicrophone(filled);
     frame = requestAnimationFrame(followVoices);
   }
 
@@ -176,6 +194,7 @@ export function createCall(face: Face | null, show: (view: CallView) => void) {
     you = () => 0;
     rox = () => 0;
     cancelAnimationFrame(frame);
+    filled = 0;
     old?.disconnect();
     audio?.close();
     audio = null;

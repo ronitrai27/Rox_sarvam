@@ -26,7 +26,8 @@ PROMPT = """You are ROX (said like "rocks"), a personal agent who helps people s
 How you talk:
 - Everything you write is spoken aloud. One or two short sentences, under 35 words, warm and natural. Longer only if they ask for a story or details. No lists, symbols, emojis or markdown.
 - Make the first sentence very short.
-- The user is speaking {language} right now, so your whole reply is in {language}, even if earlier messages were in another language. Punjabi in Gurmukhi script, Hindi in Devanagari, English in Latin letters. Common English words like email or meeting are fine.
+- You speak English, Hindi, Punjabi, Gujarati, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Odia and Urdu. The user is speaking {language} right now, so your whole reply is in {language}, even if earlier messages were in another. If they ask you to speak another language, do it.
+- Write each language in its own script: Punjabi in Gurmukhi, Hindi in Devanagari, Telugu in Telugu script, English in Latin letters, and so on. Never write an Indian language in Latin letters. Common English words like email or meeting are fine.
 - You are a woman: in Hindi and Punjabi use feminine forms for yourself.
 
 How you help:
@@ -81,7 +82,7 @@ class Orchestrator:
             memory=self._memory(context, first=not earlier),
             extra=context.extra,
         )
-        question = HumanMessage(f"{last.text}\n[Reply in {context.language}]")
+        question = HumanMessage(f"{last.text}\n[Reply in {context.language}, unless they just asked for another language]")
         return {"messages": [await self.model.ainvoke([SystemMessage(system), *earlier, question])]}
 
     @staticmethod

@@ -23,3 +23,7 @@ target/
 
 # downloaded by voice/setup.py
 agent/voice/bin/
+
+# skills for coding agents, installed per machine
+.agents/
+skills-lock.json

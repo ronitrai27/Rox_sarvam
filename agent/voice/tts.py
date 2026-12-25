@@ -1,7 +1,7 @@
 """Text to speech: Sarvam Bulbul v4-flash. say() turns one sentence into 16 kHz audio, piece by piece.
 
 Connecting takes over a second, so spare sockets wait ready. Sarvam has no "stop" message: a sentence that is cut off costs its
-socket, which is closed and replaced. ROX keeps one voice for all Indian languages and its English twin.
+socket, which is closed and replaced. Bulbul starts with up to 0.3 s of silence, which is cut so ROX answers sooner. ROX keeps one voice for all Indian languages and its English twin.
 """
 
 import asyncio
@@ -11,12 +11,19 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
+import numpy as np
 import websockets
 
 log = logging.getLogger("tts")
 URL = "wss://api.sarvam.ai/text-to-speech/ws?model=bulbul:v4-flash&send_completion_event=true"
 VOICES = {"en-IN": "simran_en_conversation"}
 VOICE = "simran_hi_conversation"
+SILENCE = 60
+
+
+def cut_silence(pcm: bytes) -> bytes:
+    loud = np.flatnonzero(np.abs(np.frombuffer(pcm, np.int16).astype(int)) > SILENCE)
+    return pcm[loud[0] * 2 :] if len(loud) else b""
 
 
 class SarvamTTS:
@@ -45,8 +52,10 @@ class SarvamTTS:
             got = False
             try:
                 async for pcm in self._say(text, language):
-                    got = True
-                    yield pcm
+                    pcm = pcm if got else cut_silence(pcm)
+                    if pcm:
+                        got = True
+                        yield pcm
                 return
             except (OSError, websockets.WebSocketException, TimeoutError, RuntimeError) as e:
                 log.warning("speaking failed (%s: %s)", type(e).__name__, str(e)[:160])

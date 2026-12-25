@@ -7,17 +7,20 @@ export function useAgent(canvas: RefObject<HTMLCanvasElement | null>) {
   const [view, setView] = useState(NO_CALL);
   const [faceless, setFaceless] = useState(false);
   const call = useRef<Call>(null);
+  const microphone = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!canvas.current) return;
     const face = createFace(canvas.current);
     setFaceless(!face);
-    call.current = createCall(face, setView);
+    call.current = createCall(face, setView, (level) => {
+      if (microphone.current) microphone.current.style.scale = `1 ${level}`;
+    });
     return () => {
       call.current?.remove();
       face?.remove();
     };
   }, [canvas]);
 
-  return { view, faceless, call };
+  return { view, faceless, call, microphone };
 }

@@ -1,13 +1,23 @@
-/** One app in the dialog: its logo, its name and its Connect button. The button answers "Coming soon". */
+/** One app in the dialog: its logo, its name, and Connect or Disconnect. Apps without a login page yet say "Coming soon". */
 import Image from "next/image";
-import { useState } from "react";
 import type { App } from "./apps";
 
-export function AppRow({ app }: { app: App }) {
-  const [asked, setAsked] = useState(false);
+type Props = {
+  app: App;
+  connected: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onConnect: (slug: string) => void;
+  onDisconnect: (slug: string) => void;
+};
+
+export function AppRow(props: Props) {
+  const { app, connected, busy, disabled, onConnect, onDisconnect } = props;
+  const { slug } = app;
+  const action = connected ? "Disconnect" : "Connect";
 
   return (
-    <li className="flex h-12 items-center gap-3">
+    <li className="flex h-13 items-center gap-3">
       <Image
         src={app.logo}
         alt=""
@@ -15,18 +25,23 @@ export function AppRow({ app }: { app: App }) {
         height={28}
         className="size-7 rounded-md object-contain"
       />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium">
-        {app.name}
-      </span>
-      <button
-        type="button"
-        aria-label={asked ? undefined : `Connect ${app.name}`}
-        disabled={asked}
-        onClick={() => setAsked(true)}
-        className="h-10 cursor-pointer rounded-full bg-black/5 px-4 text-sm font-medium transition-colors hover:bg-black/10 disabled:cursor-default disabled:bg-transparent disabled:px-0 disabled:text-quiet"
-      >
-        {asked ? "Coming soon" : "Connect"}
-      </button>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{app.name}</p>
+        {connected && <p className="text-xs text-green-700">Connected</p>}
+      </div>
+      {slug ? (
+        <button
+          type="button"
+          aria-label={`${action} ${app.name}`}
+          disabled={disabled}
+          onClick={() => (connected ? onDisconnect(slug) : onConnect(slug))}
+          className={`h-10 cursor-pointer rounded-full px-4 text-sm font-medium transition-colors hover:bg-black/10 disabled:cursor-default disabled:opacity-50 ${connected ? "text-quiet" : "bg-black/5"}`}
+        >
+          {busy ? "One moment" : action}
+        </button>
+      ) : (
+        <span className="text-sm text-quiet">Coming soon</span>
+      )}
     </li>
   );
 }

@@ -2,11 +2,16 @@
 import Image from "next/image";
 import lake from "@/modules/auth/lake.webp";
 import { Dialog } from "@/modules/brand/Dialog";
+import { LoadingCreature } from "@/modules/brand/Loader";
 import { AppRow } from "./AppRow";
 import { APPS } from "./apps";
 import { Marquee } from "./Marquee";
+import { useConnections } from "./useConnections";
 
 export function ConnectionsDialog({ onClose }: { onClose: () => void }) {
+  const { connected, busy, problem, load, connect, disconnect } =
+    useConnections();
+
   return (
     <Dialog
       titleId="connections-title"
@@ -35,11 +40,42 @@ export function ConnectionsDialog({ onClose }: { onClose: () => void }) {
         <p className="mt-0.5 text-sm text-pretty text-quiet">
           Choose where ROX can work for you.
         </p>
-        <ul className="mt-3 grid gap-x-8 md:grid-cols-2">
-          {APPS.map((app) => (
-            <AppRow key={app.name} app={app} />
-          ))}
-        </ul>
+        {problem && (
+          <p role="alert" className="mt-3 text-sm text-red-700">
+            {problem}{" "}
+            {!connected && (
+              <button
+                type="button"
+                onClick={load}
+                className="cursor-pointer font-medium underline"
+              >
+                Try again
+              </button>
+            )}
+          </p>
+        )}
+        <div className="relative mt-3">
+          {!connected && !problem && (
+            <div className="absolute inset-0 grid place-items-center">
+              <LoadingCreature />
+            </div>
+          )}
+          <ul
+            className={`grid gap-x-8 md:grid-cols-2 ${connected ? "" : "invisible"}`}
+          >
+            {APPS.map((app) => (
+              <AppRow
+                key={app.name}
+                app={app}
+                connected={Boolean(app.slug && connected?.includes(app.slug))}
+                busy={Boolean(app.slug) && busy === app.slug}
+                disabled={Boolean(busy)}
+                onConnect={connect}
+                onDisconnect={disconnect}
+              />
+            ))}
+          </ul>
+        </div>
       </div>
     </Dialog>
   );

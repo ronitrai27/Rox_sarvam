@@ -2,8 +2,8 @@
 
 It gets one 32 ms frame at a time with Silero's speech probability. Pauses:
     180 ms quiet    ask for the text early, the user may still go on
-    600 ms quiet    the turn is over
-    1000 ms quiet   the turn is over even if the words sound unfinished ("... and", "... तो")
+    500 ms quiet    the turn is over
+    900 ms quiet    the turn is over even if the words sound unfinished ("... and", "... तो")
 
 After a short pause the earlier audio is sent again, so speech-to-text hears the whole sentence and picks the right language.
 While ROX talks, speech must be a little clearer and longer to count, so her own echo doesn't interrupt her.
@@ -32,8 +32,8 @@ class Config:
     interrupt_ms: int = 128
     resume_ms: int = 64
     pause_ms: int = 180
-    end_ms: int = 600
-    long_end_ms: int = 1000
+    end_ms: int = 500
+    long_end_ms: int = 900
     give_up_ms: int = 2500
     before_start_ms: int = 320
     max_segment_ms: int = 20_000

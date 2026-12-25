@@ -2,10 +2,11 @@
 
 import asyncio
 
-from apps import NEEDS_YES, SHORT, Apps
 import pytest
+from apps import NEEDS_YES, SHORT, Apps
+from decide import check, combine
 from desk import Desk
-from front import plain_answer
+from front import CONNECTED, plain_answer
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -223,3 +224,21 @@ def test_the_record_beats_a_worker_that_lies():
 )
 def test_only_a_bare_yes_is_a_yes(said, answer):
     assert plain_answer(said) is answer
+
+
+def decision(send=False, **chance):
+    return {"send": send, "chance": {f"app_{app}": 0.0 for app in CONNECTED} | {"linked": 0.0, "several": 0.0} | chance}
+
+
+def test_the_check_joins_linked_jobs_and_adds_a_sure_app():
+    assert combine(2, {"googlecalendar"}, False, decision(True, linked=0.95, app_gmail=0.9)) == (1, {"googlecalendar", "gmail"}, True)
+    assert combine(2, {"notion", "slack"}, False, decision(several=0.9, linked=0.9)) == (2, {"notion", "slack"}, False)
+
+
+def test_the_check_never_starts_work_by_itself():
+    assert combine(0, set(), False, decision(True, app_gmail=1.0)) == (0, set(), False)
+
+
+def test_a_late_check_leaves_the_first_answer(monkeypatch):
+    monkeypatch.setattr("decide.LONGEST_WAIT", 0.01)
+    assert asyncio.run(check(2, {"gmail"}, False, asyncio.sleep(5))) == (2, {"gmail"}, False)

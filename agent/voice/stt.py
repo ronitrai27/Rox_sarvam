@@ -2,7 +2,8 @@
 
 start() opens a segment, feed() adds audio, flush() asks for its final text. If the socket drops, every segment without a final
 text is sent again on the new one, so nothing the user said is lost. Language "auto" works best: with a fixed language, English
-words come back in the wrong script. Sarvam takes at most 500 ms per message and closes a socket that is silent for 60 s.
+words come back in the wrong script. Sarvam keeps the first language it hears, so every segment asks it to listen afresh;
+otherwise English after Telugu arrives in Telugu letters. Sarvam takes at most 500 ms per message and closes a socket that is silent for 60 s.
 """
 
 import asyncio
@@ -19,6 +20,7 @@ import websockets
 log = logging.getLogger("stt")
 URL = "wss://api.sarvam.ai/speech-to-text-realtime/ws"
 PIECE_BYTES = 3200
+FORGET_LANGUAGE = json.dumps({"event": "config.update", "language_code": "auto"})
 
 
 @dataclass
@@ -48,6 +50,8 @@ class SarvamSTT:
         self.count += 1
         self.open[self.count] = Segment()
         self.order.append(self.count)
+        if self.language == "auto":
+            self._send(FORGET_LANGUAGE)
         self._send('{"event":"speech_start"}')
         return self.count
 

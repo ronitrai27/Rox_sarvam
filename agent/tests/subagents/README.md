@@ -7,6 +7,9 @@ Tests that decide the design before anything goes into the product. The tool nam
 you <-> ROX (Sarvam 105B, always free to talk)
           | start / change / stop a job, and reads the board
           v
+        check: OpenAI Decisions API, in parallel, about 0.2 s
+          |  joins linked jobs, adds a missed app, decides if it may send
+          v
         desk: up to 3 jobs, their steps, plans, questions and results
           v
         worker: one ReAct loop with only the tools of the apps it needs
@@ -72,9 +75,24 @@ The plan matched the real number of steps in both runs (4 of 4 and 5 of 5). ROX 
 
 **8. ROX hands over the work.** 28 requests in English, Hindi and Punjabi each run: 26 and 24 right in the last two runs. Once she set `may_send` to false for a job that had to send, so the worker could not have sent it. She was silent every time she started a job (0 of 16), so `start_job` now has a `say` field: 40 of 40. It is spoken at once.
 
+**9. Can a fast decision model check the handover?** One request to OpenAI's Decisions API (`gpt-6-luna`) with 16 yes or no questions. 36 labelled requests in English, Hindi and Punjabi, twice each, and the whole run done two times. The 12 new ones were written after the questions were tuned.
+
+| Jobs, needed apps and `may_send` all right | Tuned on | New |
+|---|---|---|
+| Sarvam's tool call alone | 43 and 44 of 48 | 21 and 22 of 24 |
+| Decisions API alone | 40/48 both times | 18/24 both times |
+| **Sarvam, checked by the Decisions API** | **48/48 both times** | **24/24 both times** |
+
+Alone it is worse than Sarvam, mostly at naming apps. Together they cover each other: Sarvam names the apps, the decision catches split tasks and missed sends. Median 0.21 s, slowest 0.72 s, run next to Sarvam's own call (median 0.27 s). It costs $0.10 per million input tokens, and only the user's sentence and our questions are sent.
+
+It is not always there: one request got no answer in 10 seconds. So ROX waits at most 1 second (`check` in `decide.py`), then goes on with Sarvam's answer. In the last run 0 of 72 were late. It also added one app that was not needed in 5 of 72 requests, which costs a few tokens.
+
+What it may do is fixed in code (`combine` in `decide.py`): join jobs, add an app it is at least 80% sure of, and turn on `may_send`. Turning that on only gives the worker the tool: **the user's yes is still needed**. It never gives the yes.
+
 ## What we give up
 - **ROX must pick the right apps.** If she misses one, the worker cannot do that part. It has to say so, and the job must start again with that app.
-- **Linked steps are sometimes split.** "Look at my Monday and send Meera a time" became two jobs in 6 of 8 tries across four runs, and the second did not know the first one's answer. This is the main open problem.
+- **Linked steps are sometimes split** by Sarvam alone. The check fixed every case in our set. 
+- **One more company sees the sentence.** The check sends what the user said to OpenAI.
 - **A yes needs saved state.** A waiting job survives a new worker here, with the saved state in memory. Postgres and Temporal are not tested yet.
 - **Shortened tool text drops examples and details,** which can hurt with rarely used fields.
 - **Sarvam is faster, Luna follows long tasks more closely.** Sarvam also has the small window and 60 requests a minute, shared with the live call.
@@ -85,6 +103,7 @@ The plan matched the real number of steps in both runs (4 of 4 and 5 of 5). ROX 
 | `front.py`, `desk.py`, `worker.py` | ROX's three tools, the board, the ReAct worker with its gateway |
 | `apps.py`, `tools.json` | The test doubles, and the real tool inputs, shortened |
 | `test_desk.py` | Free tests: every write waits, no double send, changes, failures, limits, restart |
+| `decide.py` | The check with the Decisions API |
 | `measure_*.py` | The paid measurements |
 | `fetch_tools.py` | Reads the tool inputs again through the Composio CLI |
 
@@ -92,6 +111,7 @@ From `agent/`:
 ```
 uv run pytest tests/subagents -q
 uv run --env-file ../.env python tests/subagents/measure_front.py
+uv run --env-file ../.env python tests/subagents/measure_decide.py
 uv run --env-file ../.env python tests/subagents/measure_tools.py sarvam
 uv run --env-file ../.env python tests/subagents/measure_talk.py sarvam
 uv run --env-file ../.env python tests/subagents/measure_workers.py sarvam 1 5

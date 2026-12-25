@@ -44,12 +44,12 @@ def test_a_simple_turn():
     rig.play(224, 0.02)
     assert rig.kinds() == ["speech"] and rig.stt.flushes == 1
     rig.ears.on_text(1, "ROX, ki haal hai?", True, "pa-IN")
-    rig.play(320, 0.02)
+    rig.play(224, 0.02)
     assert "turn" not in rig.kinds()
     rig.play(96, 0.02)
     turn = rig.events[-1]
     assert (turn["type"], turn["text"], turn["language"]) == ("turn", "ROX, ki haal hai?", "pa-IN")
-    assert 0.58 <= rig.now - turn["voice_ended"] <= 0.68
+    assert 0.48 <= rig.now - turn["voice_ended"] <= 0.68
 
 
 def test_a_pause_in_the_middle_is_one_turn():

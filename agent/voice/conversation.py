@@ -4,7 +4,7 @@ Fast answers   A reply is prepared during the user's first short pause and held 
                If they were done, it plays the moment the turn is over.
 Interrupting   The user's voice pauses ROX at once. A cough or "haan" lets her go on from the same spot. Real words stop her,
                and her memory keeps only what was actually heard.
-No silence     If nothing is ready 700 ms after the turn, she says a short "hmm".
+No silence     If nothing is ready 1 s after the last word, she says a short "hmm".
 """
 
 import asyncio
@@ -20,19 +20,28 @@ from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from agents.history import History
 from agents.orchestrator import Context, Orchestrator
 from voice.ears import Ears, sounds_unfinished
+from voice.language import LanguageCheck
 from voice.mouth import Line, Mouth, Sentence, Speaker
 from voice.tts import SarvamTTS
-from voice.words import NAMES, clean, cut_sentences, is_listening_noise, spoken_language, written_language
+from voice.words import NAMES, clean, cut_sentences, is_listening_noise, written_language
 
 log = logging.getLogger("talk")
 
-HUM_AFTER_S = 0.7
+HUM_AFTER_S = 1.0
 FIRST_WORD_LIMIT_S = 6
 HUMS = {"en-IN": "Hmm...", "hi-IN": "हम्म...", "pa-IN": "ਹੰਮ..."}
 TROUBLE = {
     "en-IN": "Sorry, I lost my connection for a second. Say that again?",
     "hi-IN": "माफ़ कीजिए, कनेक्शन में दिक्कत आई। फिर से बोलिए?",
     "pa-IN": "ਮਾਫ਼ ਕਰਨਾ, ਕਨੈਕਸ਼ਨ ਵਿੱਚ ਦਿੱਕਤ ਆਈ। ਫਿਰ ਤੋਂ ਬੋਲੋ?",
+    "ur-IN": "माफ़ कीजिए, कनेक्शन में दिक़्क़त आई। फिर से कहिए?",
+    "gu-IN": "માફ કરશો, કનેક્શનમાં તકલીફ આવી. ફરીથી બોલશો?",
+    "te-IN": "క్షమించండి, కనెక్షన్ సమస్య వచ్చింది. మళ్ళీ చెప్పండి?",
+    "ta-IN": "மன்னிக்கவும், இணைப்பில் சிக்கல். மறுபடியும் சொல்லுங்கள்?",
+    "bn-IN": "দুঃখিত, কানেকশনে সমস্যা হয়েছিল। আবার বলবেন?",
+    "mr-IN": "माफ करा, कनेक्शनमध्ये अडचण आली. पुन्हा सांगाल का?",
+    "kn-IN": "ಕ್ಷಮಿಸಿ, ಕನೆಕ್ಷನ್ ಸಮಸ್ಯೆ ಆಯಿತು. ಮತ್ತೆ ಹೇಳುತ್ತೀರಾ?",
+    "ml-IN": "ക്ഷമിക്കണം, കണക്ഷനിൽ പ്രശ്നം വന്നു. ഒന്നുകൂടി പറയാമോ?",
 }
 
 
@@ -52,14 +61,18 @@ class Conversation:
         tts: SarvamTTS,
         orchestrator: Orchestrator,
         history: History,
+        languages: LanguageCheck,
         tell_page: Callable[[dict[str, Any]], None],
         language: str = "auto",
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.ears, self.tts, self.orchestrator, self.history = ears, tts, orchestrator, history
+        self.languages = languages
         self.tell_page, self.clock = tell_page, clock
         self.mouth = Mouth(speaker, self._started, lambda text: tell_page({"type": "agent", "text": text}), self._ended)
-        self.language = "en-IN" if language == "auto" else language
+        self.language = "en-IN"
+        self.knows_language = False
+        self.set_language(language)
         self.current: Reply | None = None
         self.early: Reply | None = None
         self.user_talking = False
@@ -71,6 +84,7 @@ class Conversation:
         try:
             self._spawn(self._prepare_hum(self.language))
             self._spawn(self.orchestrator.warm())
+            self._spawn(self.languages.warm())
             await self.mouth.run()
         finally:
             self._stop()
@@ -87,22 +101,21 @@ class Conversation:
             case "resume":
                 self._drop_early()
             case "text" if event["final"]:
-                self._prepare_early(event["text"], event["language"])
+                self._prepare_early(event["text"])
             case "noise":
                 self.user_talking = False
                 self._drop_early()
                 self._carry_on()
             case "turn":
                 self.user_talking = False
-                self._answer(event["text"], event["language"], event["voice_ended"])
+                self._answer(event["text"], event["voice_ended"])
 
-    def _prepare_early(self, text: str, language: str | None) -> None:
+    def _prepare_early(self, text: str) -> None:
         if self.early and self.early.question == text:
             return
         self._drop_early()
         if is_listening_noise(text) or sounds_unfinished(text):
             return
-        self._learn_language(text, language)
         line = self.current.line if self.current else Line()
         just_heard = [AIMessage(line.heard())] if line.heard() else []
         self.early = self._think(text, just_heard, self._cut_off(line))
@@ -112,14 +125,13 @@ class Conversation:
             self.early.task.cancel()
         self.early = None
 
-    def _answer(self, text: str, language: str | None, voice_ended: float) -> None:
+    def _answer(self, text: str, voice_ended: float) -> None:
         if is_listening_noise(text) and self.current and not self._just_asked(self.current.line):
             self._drop_early()
             self._carry_on()
             return
         cut_off = self._cut_off(self.current.line) if self.current else ""
         self._stop()
-        self._learn_language(text, language)
         if not self.early or self.early.question != text:
             self._drop_early()
             self.early = self._think(text, extra=cut_off)
@@ -129,7 +141,7 @@ class Conversation:
         self.current = reply
         self.mouth.play(reply.line)
         self.tell_page({"type": "thinking"})
-        self._spawn(self._hum_if_slow(reply))
+        self._spawn(self._hum_if_slow(reply, voice_ended))
 
     def _carry_on(self) -> None:
         self.mouth.release()
@@ -140,20 +152,25 @@ class Conversation:
     def _just_asked(line: Line) -> bool:
         return line.almost_over() and bool(line.sentences) and line.sentences[-1].text.endswith("?")
 
-    def _learn_language(self, text: str, code: str | None) -> None:
-        code = spoken_language(text, code or self.language)
-        if code in NAMES:
+    def set_language(self, code: str) -> None:
+        self.knows_language = code != "auto"
+        if self.knows_language:
             self.language = code
-            self._spawn(self._prepare_hum(code))
+
+    async def _learn_language(self, text: str) -> None:
+        self.language = await self.languages.find(text, self.language if self.knows_language else None)
+        self.knows_language = True
+        self._spawn(self._prepare_hum(self.language))
 
     def _think(self, question: str, just_heard: list[AnyMessage] | None = None, extra: str = "") -> Reply:
-        context = Context(NAMES[self.language], self.history.summary, extra)
         messages = [*self.history.messages(), *(just_heard or []), HumanMessage(question)]
         reply = Reply(question)
-        reply.task = self._spawn(self._write(reply, messages, context))
+        reply.task = self._spawn(self._write(reply, messages, extra))
         return reply
 
-    async def _write(self, reply: Reply, messages: list[AnyMessage], context: Context) -> None:
+    async def _write(self, reply: Reply, messages: list[AnyMessage], extra: str) -> None:
+        await self._learn_language(reply.question)
+        context = Context(NAMES[self.language], self.history.summary, extra)
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
         try:
@@ -202,8 +219,8 @@ class Conversation:
             with contextlib.suppress(RuntimeError):
                 self.hums[code] = b"".join([pcm async for pcm in self.tts.say(HUMS[code], code)])
 
-    async def _hum_if_slow(self, reply: Reply) -> None:
-        await asyncio.sleep(HUM_AFTER_S)
+    async def _hum_if_slow(self, reply: Reply, voice_ended: float) -> None:
+        await asyncio.sleep(max(0, voice_ended + HUM_AFTER_S - self.clock()))
         hum = self.hums.get(self.language) or self.hums.get("en-IN")
         if self.current is reply and not reply.line.audio and not self.user_talking and hum:
             reply.line.audio.extend(hum)
@@ -213,6 +230,8 @@ class Conversation:
 
     def _started(self) -> None:
         self.ears.rox_talking = True
+        if self.current and self.current.line.sentences:
+            self.language = written_language(self.current.line.sentences[0].text, self.language)
         self.tell_page({"type": "speaking"})
         if self.current and self.current.voice_ended is not None:
             ms = round((self.clock() - self.current.voice_ended) * 1000)
