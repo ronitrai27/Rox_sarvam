@@ -71,3 +71,30 @@ async fn disconnect_removes_this_users_account_and_cancels_the_access() {
         .await;
     client(&server).disconnect(USER, "gmail").await.unwrap();
 }
+
+#[tokio::test]
+async fn a_tool_runs_for_this_user_and_its_answer_is_shortened() {
+    let server = MockServer::start().await;
+    let long = json!({ "data": { "text": "a".repeat(5000), "empty": "", "payload": "x", "_score": 1, "ids": (0..50).collect::<Vec<_>>() }, "successful": true });
+    Mock::given(method("POST"))
+        .and(path("/tools/execute/GMAIL_FETCH_EMAILS"))
+        .and(body_partial_json(json!({ "user_id": USER, "arguments": { "max_results": 3 } })))
+        .respond_with(answer(long))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = client(&server).run(USER, "GMAIL_FETCH_EMAILS", &json!({ "max_results": 3 })).await.ok().unwrap();
+    assert_eq!(result, json!({ "ids": "50 numbers, left out", "text": "a".repeat(700) }).to_string());
+}
+
+#[tokio::test]
+async fn a_failed_tool_says_why_and_a_broken_server_leaves_it_unsure() {
+    let server = MockServer::start().await;
+    let refused = ResponseTemplate::new(404).set_body_json(json!({ "error": { "message": "No connected account" } }));
+    Mock::given(path("/tools/execute/A")).respond_with(refused).mount(&server).await;
+    Mock::given(path("/tools/execute/B")).respond_with(ResponseTemplate::new(502)).mount(&server).await;
+
+    let known = client(&server).run(USER, "A", &json!({})).await.err().unwrap();
+    assert_eq!((known.text.as_str(), known.unsure), ("No connected account (code 404)", false));
+    assert!(client(&server).run(USER, "B", &json!({})).await.err().unwrap().unsure);
+}

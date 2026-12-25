@@ -9,7 +9,7 @@ How to work in this repo, for people and coding agents.
 The user talks. The main agent splits what they said into tasks and hands each to a background agent with real tools. The page shows every step live. Anything that leaves the building waits for a yes. In the morning it reports by voice.
 
 - **`/` is the website.** It gets designed later. Until then it opens `/home`.
-- **`/home` is where the agent lives.** It has the header, the floating glass menu on the left, the connections dialog, and the agent: the face, the call, its captions and task cards. Nothing else goes in until the owner says so.
+- **`/home` is where the agent lives.** It has the header, the floating glass menu on the left, the connections dialog, and the agent: the face, the call, its captions and the activity panel. The panel opens by itself when a job starts and shows every step live. Nothing else goes in until the owner says so.
 - **Login is a dialog in the centre of the same page,** never its own page. The glass **Sign up** button at the top right opens it: a calm nature picture on top, then *Continue with Google* and *Continue as Guest*. No email and password.
 - **The logo is alive.** The O in ROX is a creature with eyes: it blinks, looks around and changes shape. It lives in `client/src/modules/brand/`.
 - **Loading always shows the animated logo in the centre.** Never a spinner.
@@ -24,9 +24,9 @@ The user talks. The main agent splits what they said into tasks and hands each t
 | `client/` | TypeScript | Next.js: the one page, login dialog, Better Auth. Read `client/AGENTS.md` first |
 | `server/` | Rust | The backend, one program: API, live events, every tool call, approvals, budgets, audit log, sandboxes |
 | `agent/voice/` | Python | The live conversation |
-| `agent/agents/` | Python | The LangGraph loop, and one small config per agent |
+| `agent/agents/` | Python | The orchestrator: she talks, hands out jobs and knows where each one is |
 | `agent/memory/` | Python | Long-term memory |
-| `infra/workers/` | Python | Temporal workers that run the agents |
+| `infra/workers/` | Python | The worker: a LangGraph agent whose every step is saved in Temporal Cloud |
 | `infra/` | Docker | Local stack |
 | `db/` | SQL | Numbered migrations |
 
@@ -34,12 +34,14 @@ The user talks. The main agent splits what they said into tasks and hands each t
 - **Rust is the backend.** Python only where the AI libraries are: voice, LangGraph, memory. TypeScript only for the page and login.
 - **Database:** Postgres in Docker locally, Neon when deployed. Same migrations.
 - **One loop, many agents.** An agent is a config (prompt, tools, limits), never its own code.
+- **How a job flows:** the orchestrator or the page asks the gateway for a job. The gateway saves it with an order, the worker picks the order up and starts it in Temporal. Every step and tool call goes through the gateway into the `events` table, and from there live to the panel and to the orchestrator. She only says what is in those events.
+- **The agents' tools** are the list in `server/gateway/tools.json`. A tool that is not there cannot be called.
 - **Temporal keeps jobs alive.** The model call and the tool call are separate steps, so a crash repeats one step, not the whole job.
 
 ## 3. Models
 | Model | Its job |
 |---|---|
-| Frontier model | The agents' first choice for planning and calling tools |
+| GPT-6 Luna (`gpt-6-luna`), the frontier model | The agents' first choice for planning and calling tools |
 | Sarvam 105B (`sarvam-105b-conversations`) | The fallback when the frontier model hits its limit or gets slow. Also shortens long histories, and summarises while the agent reflects on its memory |
 | Saaras v4 (`saaras:v4`) | Speech to text: the user speaks a task to any agent, in an Indian language or mixed speech |
 | Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it |
@@ -65,18 +67,22 @@ The user talks. The main agent splits what they said into tasks and hands each t
 
 ## 5. Commands
 Database and gateway, from the root folder:
-- Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET`
+- Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET` and another in `WORKER_KEY`
 - Start both: `docker compose -f infra/docker-compose.yml up -d` (Postgres on 5435, gateway on http://localhost:8080)
 - Connecting apps needs `COMPOSIO_API_KEY` in `.env`: platform.composio.dev, your project, Settings, API Keys
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
 
+Worker, from `infra/workers/`. It needs the `TEMPORAL_` keys in `.env`, and `OPENAI_API_KEY` for the frontier model:
+- Run: `uv run --env-file ../../.env python worker.py`. Kill it at any moment: the jobs wait and go on when it is back
+- Real jobs, which cost tokens: `uv run --env-file ../../.env python tests/live.py`, or only some of `work missing no change`
+
 Voice server, from `agent/`. It needs `SARVAM_API_KEY` in `.env`:
 - Once: `uv sync`, then `uv run python -m voice.setup` (downloads LiveKit and the Silero voice detector)
 - Run: `uv run --env-file ../.env python -m voice.server`, then press **Start talking** on the page
 - Free tests: `uv run pytest tests/test_ears.py tests/test_conversation.py tests/subagents -q`
-- Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running. Add `languages` for one call in ten languages
+- Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running. Add `languages` for one call in ten languages, or `work` for a call that starts a background job
 
 Page, from `client/`: `pnpm dev`, `pnpm lint`, `pnpm build`. Open http://localhost:3000.
 Google login needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, with `http://localhost:3000/api/auth/callback/google` as the redirect address.
-Add the worker commands here as they are built. Windows here has no MSVC linker, so Rust builds in Docker.
+Windows here has no MSVC linker, so Rust builds in Docker.

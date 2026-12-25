@@ -2,17 +2,19 @@
 Run: uv run pytest tests -q"""
 
 import asyncio
+import time
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 
+from agents.desk import Desk
 from agents.history import COMPACT_AFTER, KEEP, History
 from agents.orchestrator import Orchestrator
 from voice.conversation import Conversation
 from voice.language import LanguageCheck
-from voice.words import cut_sentences, is_listening_noise, script_language, written_language
+from voice.words import cut_sentences, is_listening_noise, plain_answer, script_language, written_language
 
 LONG = "One two three four five six seven eight nine ten. " * 6
 
@@ -29,11 +31,17 @@ class Model(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **_):
         raise NotImplementedError
 
+    def bind_tools(self, _tools, **_):
+        return self
+
     async def _agenerate(self, messages, stop=None, run_manager=None, **_):
         self.seen.append(messages)
         await asyncio.sleep(self.wait)
         last = messages[-1].text
         answer = next((text for words, text in self.answers.items() if words in last), "Okay.")
+        if isinstance(answer, dict):
+            calls = [{"id": "c1", "type": "tool_call", **answer}]
+            return ChatResult(generations=[ChatGeneration(message=AIMessage("", tool_calls=calls))])
         if answer == "crash":
             raise ConnectionError
         return ChatResult(generations=[ChatGeneration(message=AIMessage(answer))])
@@ -68,6 +76,22 @@ class FakeEars:
     rox_talking = False
 
 
+class FakeDesk(Desk):
+    def __init__(self):
+        super().__init__("user-1")
+        self.orders, self.number = [], 0
+
+    async def run(self):
+        self.ready = True
+
+    async def _order(self, _what, path, body):
+        self.orders.append((path.split("/")[-1], body))
+
+    def happens(self, kind, job="a", **data):
+        self.number += 1
+        self.hear("step", {"id": self.number, "job": job, "kind": kind, "data": data, "at": time.time() * 1000})
+
+
 class FakeLanguages:
     async def warm(self):
         pass
@@ -80,6 +104,7 @@ class Live:
     def __init__(self, answers, saver=None, wait=0):
         self.events, self.model = [], Model(answers=answers, seen=[], wait=wait)
         self.history = History("user-1", self.model, saver or InMemorySaver())
+        self.desk = FakeDesk()
         self.speaker, self.tts = FakeSpeaker(), FakeTTS()
         self.talk = Conversation(
             FakeEars(),
@@ -88,6 +113,7 @@ class Live:
             Orchestrator(self.model),
             self.history,
             FakeLanguages(),
+            self.desk,
             self.events.append,
         )
 
@@ -268,7 +294,77 @@ def test_a_long_history_is_summarised():
     run(go)
 
 
+START = {"name": "start_job", "args": {"say": "On it.", "title": "Mail", "task": "Read the mail", "apps": ["hackernews"], "may_send": False}}
+ASKING = {"call": "c1", "doing": "Send an email", "args": {"to": "raj@homes.example"}, "needs_yes": True}
+
+
+def test_a_job_starts_only_when_the_user_has_finished(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    async def go():
+        async with Live({"my mail": START}) as live:
+            live.start()
+            live.pause("Check my mail")
+            await asyncio.sleep(0.1)
+            assert live.desk.orders == []
+            live.end("Check my mail")
+            await live.silence()
+            assert live.heard() == ["On it."] and [path for path, _ in live.desk.orders] == ["jobs"]
+
+    run(go)
+
+
+def test_only_a_bare_yes_to_a_question_she_asked_counts():
+    async def go():
+        async with Live({"waits for a yes": "Shall I send it?", "yes": "Good."}) as live:
+            live.desk.happens("queued", title="Rent", task="Email Raj")
+            live.desk.happens("asking", **ASKING)
+            live.say("yes")
+            assert not any(path == "answers" for path, _ in live.desk.orders)
+            await live.until(lambda: "Shall I send it?" in live.heard() and not live.talk.current)
+            live.say("yes but on Tuesday")
+            await live.silence()
+            assert not any(path == "answers" for path, _ in live.desk.orders)
+            live.say("yes, send it")
+            await live.silence()
+            assert ("answers", {"call": "c1", "yes": True}) in live.desk.orders
+
+    run(go)
+
+
+def test_a_failure_is_told_once_with_its_reason():
+    async def go():
+        async with Live({"has ended": "Gmail failed."}) as live:
+            live.desk.happens("queued", title="Mail", task="Read the mail")
+            live.desk.happens("tool_failed", call="c1", tool="GMAIL", result="No connected account")
+            live.desk.happens("failed", error="Gmail is not connected")
+            await live.until(lambda: live.heard() == ["Gmail failed."] and not live.talk.current)
+            board = live.asked("has ended")[0][0].text
+            assert "No connected account" in board and "why it failed: Gmail is not connected" in board
+            await asyncio.sleep(1)
+            assert live.heard() == ["Gmail failed."]
+
+    run(go)
+
+
+def test_quiet_work_gets_an_update_every_few_seconds(monkeypatch):
+    monkeypatch.setattr("voice.conversation.UPDATE_EVERY_S", 0.3)
+
+    async def go():
+        async with Live({"work is running": "Reading it now."}) as live:
+            live.desk.happens("queued", title="Mail", task="Read the mail")
+            await live.until(lambda: len(live.heard()) == 2)
+            live.desk.happens("stopped")
+            await live.silence()
+            assert not live.history.messages()
+
+    run(go)
+
+
 def test_word_checks():
+    assert all(plain_answer(text) is True for text in ["Yes.", "haan ji", "yes, send it", "हाँ भेज दो", "ਹਾਂਜੀ"])
+    assert all(plain_answer(text) is False for text in ["No.", "don't send it", "नहीं", "mat bhejo"])
+    assert all(plain_answer(text) is None for text in ["yes but on Tuesday", "please", "it", "who is it", "no, make it shorter"])
     assert all(map(is_listening_noise, ["Haan.", "hmm", "ਹਾਂਜੀ", "अच्छा, ठीक है", "Okay."]))
     assert not any(map(is_listening_noise, ["haan but wait", "रुको", "", "stop"]))
     assert written_language("ਮੈਂ GitHub ਦੇਖ ਰਹੀ ਹਾਂ", "en-IN") == "pa-IN" and written_language("Sure", "hi-IN") == "en-IN"

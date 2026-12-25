@@ -2,18 +2,20 @@
 
     START -> talk -> END
 
-It has no tools and no checkpointer. A reply is often prepared while the user may still go on, and then thrown away, so nothing
-is saved here. What the user really said and heard is saved by history.py.
+She never does the work herself, so she is always free to talk: her only tools start, change and stop a background job. A reply is
+often prepared while the user may still go on, and then thrown away, so a tool call is only handed out here. The conversation carries
+it out once the user has really finished. What was said and heard is saved by history.py.
 """
 
 import contextlib
 import os
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, AnyMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.runtime import Runtime
@@ -34,10 +36,20 @@ How you help:
 - People put things off because starting feels unpleasant. Find out what they are avoiding and make the first step tiny and clear. Ask at most one question at a time.
 - Talk, think, plan, explain and write words with them right now. Greetings, small talk, stories and general knowledge are welcome too.
 
-What you can't do yet:
-- You have no tools. You can't open email, calendars, apps or websites, search the web, set reminders, or do anything outside this call.
-- If they ask for one of those, say in a few words that you can't do it yet, then offer what you can do now, like working out the message together.
-- Never say or hint that you did, sent, booked, checked or started something. Never promise to do it later. Never make up live facts like prices, news or weather.
+What you can get done:
+- Background workers do real work in the user's apps: {apps}. If a request needs anything from these apps, even just looking something up, call start_job right away. Do not ask first: looking is safe, and the system asks the user before anything is sent. Steps that belong together are one job, unrelated goals are separate jobs.
+- Not connected yet: {missing}. If they need one of these, say it is not connected and that the Connect button at the top right does it. Never start a job for it.
+- Nothing else is possible yet: no web search, no reminders, no phone calls. Say so in a few words and offer what you can do now.
+- Small talk, advice and questions about running jobs need no tool. Answer questions about jobs yourself, from the list below.
+
+Being honest about jobs. The list below is the only truth:
+- Never say something is started, done, sent or found unless the list says so. "Really sent or changed" beats what a report says.
+- If asked what is happening or why it takes long, say the step it is on now, how long that has taken, and any trouble listed. To say how much is left, compare finished steps with the plan. You do not know the time left, so never give one.
+- If a job failed, say which step failed and the reason written there, in simple words. Never guess another reason.
+- If a job waits for a yes or no, say exactly what will be sent or changed and to whom, and ask. You can never say yes for the user.
+
+Your jobs right now:
+{board}
 
 {memory}
 {extra}"""
@@ -48,6 +60,46 @@ class Context:
     language: str
     summary: str = ""
     extra: str = ""
+    board: str = "No jobs yet."
+    apps: dict[str, str] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)
+    may_act: bool = True
+
+
+def job_tools(apps: list[str]) -> list[dict[str, Any]]:
+    say = {"type": "string", "description": "Up to eight words to speak right now, in the user's language, such as: On it, I'm checking your mail."}
+    job = {"type": "string", "description": "The name in the list, such as job1."}
+    tools = {
+        "start_job": (
+            "Start a background worker.",
+            {
+                "say": say,
+                "title": {"type": "string", "description": "2 to 5 English words for the screen, such as: Reply to the landlord."},
+                "task": {"type": "string", "description": "The full task in English, with every name, date and detail the user gave."},
+                "apps": {"type": "array", "items": {"type": "string", "enum": apps}, "description": "Every app it needs and no other."},
+                "may_send": {
+                    "type": "boolean",
+                    "description": "True only if the user asked to send, post, share, book or change a calendar. A draft or a look is false.",
+                },
+            },
+        ),
+        "change_job": (
+            "Change a job that is running or waiting.",
+            {"say": say, "job": job, "change": {"type": "string", "description": "What the user wants to be different, in English."}},
+        ),
+        "stop_job": ("Stop a job the user no longer wants.", {"say": say, "job": job}),
+    }
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": description,
+                "parameters": {"type": "object", "properties": fields, "required": list(fields)},
+            },
+        }
+        for name, (description, fields) in tools.items()
+    ]
 
 
 def sarvam(max_tokens: int = 500) -> ChatOpenAI:
@@ -81,9 +133,14 @@ class Orchestrator:
             language=context.language,
             memory=self._memory(context, first=not earlier),
             extra=context.extra,
+            apps=", ".join(context.apps.values()) or "none",
+            missing=", ".join(context.missing) or "none",
+            board=context.board,
         )
         question = HumanMessage(f"{last.text}\n[Reply in {context.language}, unless they just asked for another language]")
-        return {"messages": [await self.model.ainvoke([SystemMessage(system), *earlier, question])]}
+        can_act = context.may_act and context.apps
+        model = self.model.bind_tools(job_tools(list(context.apps))) if can_act else self.model
+        return {"messages": [await model.ainvoke([SystemMessage(system), *earlier, question])]}
 
     @staticmethod
     def _memory(context: Context, first: bool) -> str:
@@ -93,12 +150,19 @@ class Orchestrator:
             return "You have never spoken with this user before, so greet them as someone new."
         return "You remember only the conversation below. Never invent a memory."
 
-    async def reply(self, messages: list[AnyMessage], context: Context) -> AsyncIterator[str]:
+    async def reply(self, messages: list[AnyMessage], context: Context) -> AsyncIterator[str | dict[str, Any]]:
+        """Yields the words as they are written, then every job tool she wants to use."""
+        whole: AIMessage | None = None
         stream = self.graph.astream({"messages": messages}, context=context, stream_mode="messages", version="v2")
         async for part in stream:
             message = part["data"][0]
-            if isinstance(message, AIMessage) and message.text:
+            if not isinstance(message, AIMessage):
+                continue
+            whole = whole + message if isinstance(whole, AIMessageChunk) and isinstance(message, AIMessageChunk) else message
+            if message.text:
                 yield str(message.text)
+        for call in whole.tool_calls if whole else []:
+            yield call
 
     async def warm(self) -> None:
         with contextlib.suppress(Exception):

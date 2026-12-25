@@ -1,17 +1,19 @@
 //! The endpoints. To add one: write a handler that asks for a `User`, then add it to `router`.
 
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
-use axum::http::{HeaderValue, Method, header::{AUTHORIZATION, CONTENT_TYPE}};
+use axum::http::{HeaderMap, HeaderValue, Method, header::{AUTHORIZATION, CONTENT_TYPE}};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
+use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-use crate::{calls, composio::Composio, connections, db, error::Error, token::TokenChecker, user::User};
+use crate::{calls, composio::Composio, connections, db, error::Error, events, jobs, news::News, token::TokenChecker, user::User, work};
 
 #[derive(Clone)]
 pub struct App {
@@ -20,6 +22,15 @@ pub struct App {
     pub voice_url: String,
     pub composio: Arc<Composio>,
     pub pool: PgPool,
+    pub news: Arc<News>,
+    pub worker_key: String,
+    pub running: Arc<Mutex<HashSet<(Uuid, String)>>>,
+}
+
+impl App {
+    pub fn is_worker(&self, headers: &HeaderMap) -> bool {
+        headers.get("x-worker-key").is_some_and(|key| key.as_bytes().ct_eq(self.worker_key.as_bytes()).into())
+    }
 }
 
 pub fn router(app: App, web_origin: HeaderValue) -> Router {
@@ -34,6 +45,18 @@ pub fn router(app: App, web_origin: HeaderValue) -> Router {
         .route("/v1/calls", post(calls::start))
         .route("/v1/connections", get(connections::list))
         .route("/v1/connections/{app}", post(connections::connect).delete(connections::disconnect))
+        .route("/v1/events", get(events::stream))
+        .route("/v1/jobs", post(jobs::start))
+        .route("/v1/jobs/{job}/answers", post(jobs::answer))
+        .route("/v1/jobs/{job}/changes", post(jobs::change))
+        .route("/v1/jobs/{job}/stop", post(jobs::stop))
+        .route("/v1/jobs/{job}/rating", post(jobs::rate))
+        .route("/v1/jobs/{job}/told", post(jobs::told))
+        .route("/internal/orders", get(work::orders))
+        .route("/internal/orders/{id}/sent", post(work::order_sent))
+        .route("/internal/jobs/{job}", get(work::read))
+        .route("/internal/jobs/{job}/steps", post(work::step))
+        .route("/internal/jobs/{job}/tools", post(work::tool))
         .layer(cors)
         .with_state(app)
 }

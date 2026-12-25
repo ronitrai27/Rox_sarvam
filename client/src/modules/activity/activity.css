@@ -1,0 +1,28 @@
+/* The activity panel: it slides in from its edge, and a thin line joins the steps of a job. */
+
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 2.4rem;
+  bottom: -0.4rem;
+  left: 1rem;
+  width: 1px;
+  background: rgb(0 0 0 / 0.12);
+}
+
+.activity-panel summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activity-panel {
+    animation: panel-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}

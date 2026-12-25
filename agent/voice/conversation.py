@@ -5,6 +5,8 @@ Fast answers   A reply is prepared during the user's first short pause and held 
 Interrupting   The user's voice pauses ROX at once. A cough or "haan" lets her go on from the same spot. Real words stop her,
                and her memory keeps only what was actually heard.
 No silence     If nothing is ready 1 s after the last word, she says a short "hmm".
+Jobs           She starts them only when the user has really finished speaking. While one runs and nobody talks, she says every 6 s
+               what is happening. A question, a result or a failure is told as soon as it is quiet.
 """
 
 import asyncio
@@ -17,18 +19,32 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
+from agents.check import check
+from agents.desk import Desk, Job
 from agents.history import History
 from agents.orchestrator import Context, Orchestrator
 from voice.ears import Ears, sounds_unfinished
 from voice.language import LanguageCheck
 from voice.mouth import Line, Mouth, Sentence, Speaker
 from voice.tts import SarvamTTS
-from voice.words import NAMES, clean, cut_sentences, is_listening_noise, written_language
+from voice.words import NAMES, clean, cut_sentences, is_listening_noise, plain_answer, written_language
 
 log = logging.getLogger("talk")
 
 HUM_AFTER_S = 1.0
 FIRST_WORD_LIMIT_S = 6
+UPDATE_EVERY_S = 6
+NEWS_AFTER_S = 0.6
+NOTE = "[Note from the system, not from the user] "
+NEWS = NOTE + "Tell the user this news now, in one or two short sentences, only from the list of jobs: {what}"
+ENDED = "{job} has ended. Say what came out of it, or exactly which step failed and why."
+ASKING = "{job} waits for a yes or no. Say what will be sent or changed and to whom, then ask."
+PROBLEM = "{problem} Say so plainly."
+UPDATE = (
+    NOTE + "It is quiet and work is running. In one sentence under fourteen words, say what is happening right now: the step from the list, "
+    'and what is left if there is a plan. Do not greet, ask or promise. You just said: "{before}". Say it differently or say what is new.'
+)
+ANSWERED = "The user just said {answer} to this: {doing}. The system has recorded it. Confirm that in a few words. It is NOT finished yet."
 HUMS = {"en-IN": "Hmm...", "hi-IN": "हम्म...", "pa-IN": "ਹੰਮ..."}
 TROUBLE = {
     "en-IN": "Sorry, I lost my connection for a second. Say that again?",
@@ -51,6 +67,10 @@ class Reply:
     line: Line = field(default_factory=Line)
     task: asyncio.Task[None] | None = None
     voice_ended: float | None = None
+    calls: list[dict[str, Any]] = field(default_factory=list)
+    accepted: bool = False
+    news: list[tuple[Job, str]] = field(default_factory=list)
+    is_update: bool = False
 
 
 class Conversation:
@@ -62,12 +82,13 @@ class Conversation:
         orchestrator: Orchestrator,
         history: History,
         languages: LanguageCheck,
+        desk: Desk,
         tell_page: Callable[[dict[str, Any]], None],
         language: str = "auto",
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.ears, self.tts, self.orchestrator, self.history = ears, tts, orchestrator, history
-        self.languages = languages
+        self.languages, self.desk = languages, desk
         self.tell_page, self.clock = tell_page, clock
         self.mouth = Mouth(speaker, self._started, lambda text: tell_page({"type": "agent", "text": text}), self._ended)
         self.language = "en-IN"
@@ -76,21 +97,26 @@ class Conversation:
         self.current: Reply | None = None
         self.early: Reply | None = None
         self.user_talking = False
+        self.quiet_since = clock()
+        self.last_update = ""
         self.hums: dict[str, bytes] = {}
         self.tasks: set[asyncio.Task[None]] = set()
 
     async def run(self) -> None:
         saving = asyncio.create_task(self.history.run())
+        following = asyncio.create_task(self.desk.run())
         try:
             self._spawn(self._prepare_hum(self.language))
             self._spawn(self.orchestrator.warm())
             self._spawn(self.languages.warm())
+            self._spawn(self._keep_informed())
             await self.mouth.run()
         finally:
             self._stop()
-            for task in [*self.tasks, saving]:
+            for task in [*self.tasks, saving, following]:
                 task.cancel()
-            await asyncio.gather(*self.tasks, saving, return_exceptions=True)
+            await asyncio.gather(*self.tasks, saving, following, return_exceptions=True)
+            await self.desk.close()
             await self.history.close()
 
     def on_ears(self, event: dict[str, Any]) -> None:
@@ -132,16 +158,80 @@ class Conversation:
             return
         cut_off = self._cut_off(self.current.line) if self.current else ""
         self._stop()
+        if decided := self._decide(text):
+            self._drop_early()
+            self.early = self._think(text, extra=decided, may_act=False)
         if not self.early or self.early.question != text:
             self._drop_early()
             self.early = self._think(text, extra=cut_off)
         reply, self.early = self.early, None
         self.history.add(HumanMessage(text))
         reply.voice_ended = voice_ended
+        reply.accepted = True
+        self._act(reply)
         self.current = reply
         self.mouth.play(reply.line)
         self.tell_page({"type": "thinking"})
         self._spawn(self._hum_if_slow(reply, voice_ended))
+
+    def _decide(self, text: str) -> str:
+        """A bare yes or no to the question the user just heard. Code decides this, never the model."""
+        yes = plain_answer(text)
+        if yes is None or not (asked := self.desk.asked()):
+            return ""
+        job, call = asked
+        doing = job.questions[call]["doing"]
+        self._spawn(self.desk.answer(job, call, yes))
+        return ANSWERED.format(answer="yes" if yes else "no", doing=f"{doing} ({job.title})")
+
+    def _act(self, reply: Reply) -> None:
+        if reply.accepted and reply.calls:
+            calls, reply.calls = reply.calls, []
+            self._spawn(self._carry_out(reply.question, calls))
+
+    async def _carry_out(self, said: str, calls: list[dict[str, Any]]) -> None:
+        apps = self.desk.apps()
+        jobs = []
+        for call in calls:
+            args = call["args"]
+            match call["name"]:
+                case "start_job":
+                    task = str(args.get("task") or said)
+                    wanted = [app for app in args.get("apps") or [] if app in apps]
+                    jobs.append({"title": str(args.get("title") or task), "task": task, "apps": wanted, "may_send": args.get("may_send") is True})
+                case "change_job":
+                    await self.desk.change(str(args.get("job")), str(args.get("change") or said))
+                case "stop_job":
+                    await self.desk.stop(str(args.get("job")))
+        if jobs:
+            for job in await check(said, jobs, list(apps)):
+                await self.desk.start(**job)
+
+    async def _keep_informed(self) -> None:
+        while True:
+            await asyncio.sleep(0.2)
+            if self.current or self.early or self.user_talking:
+                self.quiet_since = self.clock()
+                continue
+            quiet = self.clock() - self.quiet_since
+            if quiet >= NEWS_AFTER_S and (self.desk.problems or self.desk.news()):
+                self._tell_news()
+            elif quiet >= UPDATE_EVERY_S and self.desk.working():
+                self._speak_up(UPDATE.format(before=self.last_update), [], is_update=True)
+
+    def _tell_news(self) -> None:
+        problems, self.desk.problems = self.desk.problems, []
+        news = self.desk.news()
+        lines = [PROBLEM.format(problem=problem) for problem in problems]
+        lines += [(ENDED if about == "end" else ASKING).format(job=f"'{job.title}'") for job, about in news]
+        self._speak_up(NEWS.format(what=" ".join(lines)), news)
+
+    def _speak_up(self, note: str, news: list[tuple[Job, str]], is_update: bool = False) -> None:
+        reply = Reply(note, news=news, is_update=is_update)
+        messages = [*self.history.messages(), HumanMessage(note)]
+        reply.task = self._spawn(self._write(reply, messages, "", may_act=False))
+        self.current = reply
+        self.mouth.play(reply.line)
 
     def _carry_on(self) -> None:
         self.mouth.release()
@@ -162,19 +252,22 @@ class Conversation:
         self.knows_language = True
         self._spawn(self._prepare_hum(self.language))
 
-    def _think(self, question: str, just_heard: list[AnyMessage] | None = None, extra: str = "") -> Reply:
+    def _think(self, question: str, just_heard: list[AnyMessage] | None = None, extra: str = "", may_act: bool = True) -> Reply:
         messages = [*self.history.messages(), *(just_heard or []), HumanMessage(question)]
         reply = Reply(question)
-        reply.task = self._spawn(self._write(reply, messages, extra))
+        reply.task = self._spawn(self._write(reply, messages, extra, may_act))
         return reply
 
-    async def _write(self, reply: Reply, messages: list[AnyMessage], extra: str) -> None:
-        await self._learn_language(reply.question)
-        context = Context(NAMES[self.language], self.history.summary, extra)
+    async def _write(self, reply: Reply, messages: list[AnyMessage], extra: str, may_act: bool) -> None:
+        if not reply.question.startswith(NOTE):
+            await self._learn_language(reply.question)
+        context = Context(
+            NAMES[self.language], self.history.summary, extra, self.desk.board(), self.desk.apps(), self.desk.missing_apps(), may_act
+        )
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
         try:
-            await self._write_sentences(messages, context, sentences)
+            await self._write_sentences(reply, messages, context, sentences)
             sentences.put_nowait(None)
             await speaking
         except RuntimeError as error:
@@ -185,12 +278,17 @@ class Conversation:
         reply.line.complete = True
         self.mouth.wake.set()
 
-    async def _write_sentences(self, messages: list[AnyMessage], context: Context, sentences: asyncio.Queue[str | None]) -> None:
+    async def _write_sentences(
+        self, reply: Reply, messages: list[AnyMessage], context: Context, sentences: asyncio.Queue[str | None]
+    ) -> None:
         rest, written = "", False
         try:
             async with asyncio.timeout(FIRST_WORD_LIMIT_S) as limit:
                 async for text in self.orchestrator.reply(messages, context):
                     limit.reschedule(None)
+                    if isinstance(text, dict):
+                        reply.calls.append(text)
+                        continue
                     ready, rest = cut_sentences(rest + text)
                     for sentence in ready:
                         written = True
@@ -198,9 +296,14 @@ class Conversation:
             if last := clean(rest):
                 written = True
                 sentences.put_nowait(last)
+            says = [clean(str(call["args"].get("say") or "")) for call in reply.calls]
+            if not written and (say := next(filter(None, says), "On it." if says else "")):
+                written = True
+                sentences.put_nowait(say)
+            self._act(reply)
         except Exception as error:
             log.error("the orchestrator failed: %s: %s", type(error).__name__, str(error)[:300])
-        if not written:
+        if not written and not reply.is_update:
             sentences.put_nowait(TROUBLE.get(self.language, TROUBLE["en-IN"]))
 
     async def _speak(self, line: Line, sentences: asyncio.Queue[str | None]) -> None:
@@ -253,7 +356,12 @@ class Conversation:
         reply, self.current = self.current, None
         self.ears.rox_talking = False
         if reply and (heard := reply.line.heard()):
-            self.history.add(AIMessage(heard))
+            for job, about in reply.news:
+                self._spawn(self.desk.told(job, about))
+            if reply.is_update:
+                self.last_update = heard
+            else:
+                self.history.add(AIMessage(heard))
 
     @staticmethod
     def _cut_off(line: Line) -> str:

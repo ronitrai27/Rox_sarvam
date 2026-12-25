@@ -36,11 +36,12 @@ Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackath
 
 You need Docker, [uv](https://docs.astral.sh/uv/), Node.js and pnpm.
 
-1. Copy `.env.example` to `.env`. Put any long random text in `BETTER_AUTH_SECRET` and your Sarvam key in `SARVAM_API_KEY`.
+1. Copy `.env.example` to `.env`. Put long random texts in `BETTER_AUTH_SECRET` and `WORKER_KEY`, your Sarvam key in `SARVAM_API_KEY`, and your [Temporal Cloud](https://cloud.temporal.io) address, namespace and key in the `TEMPORAL_` lines. `COMPOSIO_API_KEY` lets ROX use apps, and `OPENAI_API_KEY` adds the frontier model.
 2. Start the database and the backend: `docker compose -f infra/docker-compose.yml up -d`
 3. Create the tables: `uv run db/migrate.py`
 4. Start the voice server from `agent/`: `uv sync`, then `uv run python -m voice.setup` once, then `uv run --env-file ../.env python -m voice.server`
-5. Start the web app from `client/`: `pnpm install`, then `pnpm dev`. Open http://localhost:3000 and press **Start talking**.
+5. Start the worker for the background jobs from `infra/workers/`: `uv run --env-file ../../.env python worker.py`
+6. Start the web app from `client/`: `pnpm install`, then `pnpm dev`. Open http://localhost:3000 and press **Start talking**.
 
 How the code is organised: [AGENTS.md](AGENTS.md).
 

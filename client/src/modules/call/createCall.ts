@@ -3,7 +3,7 @@ import { Room, RoomEvent, Track } from "livekit-client";
 import type { Face } from "@/modules/face/createFace";
 import { askForRoom, explain } from "./askForRoom";
 import { measureLoudness } from "./loudness";
-import type { CallView, Task, VoiceEvent } from "./types";
+import type { CallView, VoiceEvent } from "./types";
 
 export const NO_CALL: CallView = {
   status: "off",
@@ -12,7 +12,6 @@ export const NO_CALL: CallView = {
   said: { who: "you", text: "", final: true },
   hint: "Ask ROX anything, in Hindi, English, Punjabi or another Indian language.",
   problem: "",
-  tasks: [],
 };
 
 const MICROPHONE = {
@@ -23,9 +22,6 @@ const MICROPHONE = {
 
 const FALL_PER_SECOND = 2.5;
 const ROOM_NOISE = 0.08;
-
-const isActive = (task: Task) =>
-  task.state === "running" || task.state === "waiting";
 
 export function createCall(
   face: Face | null,
@@ -43,6 +39,7 @@ export function createCall(
   let talking = false;
   let resting = 0;
   let atRest = true;
+  let working = false;
   let frame = 0;
 
   function update(change: Partial<CallView>) {
@@ -60,7 +57,6 @@ export function createCall(
     clearTimeout(resting);
     resting = window.setTimeout(() => {
       atRest = true;
-      const working = view.tasks.some((task) => task.state === "running");
       face?.setMode(working ? "working" : "idle");
     }, ms);
   }
@@ -123,10 +119,6 @@ export function createCall(
       case "quiet":
         talking = false;
         rest(200);
-        break;
-      case "job":
-        update({ tasks: addTask(view.tasks, event) });
-        if (atRest) rest(0);
         break;
       case "error":
         update({ problem: event.message });
@@ -200,11 +192,7 @@ export function createCall(
     audio = null;
     awake?.release();
     awake = null;
-    update({
-      ...NO_CALL,
-      problem,
-      tasks: view.tasks.filter((task) => !isActive(task)),
-    });
+    update({ ...NO_CALL, problem });
     face?.setLoudness(0);
     rest(0);
   }
@@ -226,8 +214,10 @@ export function createCall(
     stop: () => stop(),
     mute,
     speakIn: (code: string) => tell({ type: "language", code }),
-    decide: (task: Task, yes: boolean) =>
-      tell({ type: "decide", job: task.id, approval: task.approval?.id, yes }),
+    setWorking(now: boolean) {
+      working = now;
+      if (atRest) rest(0);
+    },
     remove() {
       show = () => {};
       if (room) stop();
@@ -237,10 +227,3 @@ export function createCall(
 }
 
 export type Call = ReturnType<typeof createCall>;
-
-function addTask(tasks: Task[], task: Task) {
-  const known = tasks.some((old) => old.id === task.id);
-  return known
-    ? tasks.map((old) => (old.id === task.id ? task : old))
-    : [task, ...tasks];
-}

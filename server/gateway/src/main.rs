@@ -1,8 +1,9 @@
-//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
+//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, WORKER_KEY, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
 
 use std::{env, error::Error, sync::Arc};
 
 use gateway::composio::{self, Composio};
+use gateway::news::News;
 use gateway::routes::{App, router};
 use gateway::token::TokenChecker;
 use sqlx::PgPool;
@@ -20,6 +21,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let composio_key = env::var("COMPOSIO_API_KEY").map_err(|_| "COMPOSIO_API_KEY is not set")?;
 
+    let worker_key = env::var("WORKER_KEY").ok().filter(|key| key.len() >= 32).ok_or("WORKER_KEY needs at least 32 letters")?;
+
     let web_origin = web_url.parse()?;
     let app = App {
         tokens: Arc::new(TokenChecker::new(web_url.clone(), keys_url)),
@@ -27,7 +30,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         voice_url,
         composio: Arc::new(Composio::new(composio::API.into(), composio_key)),
         pool: PgPool::connect_lazy(&database_url)?,
+        news: Arc::new(News::default()),
+        worker_key,
+        running: Default::default(),
     };
+    let (news, pool) = (app.news.clone(), app.pool.clone());
+    tokio::spawn(async move { news.run(pool).await });
 
     let listener = TcpListener::bind(&bind).await?;
     tracing::info!(%bind, "gateway listening");

@@ -9,7 +9,15 @@ export class Problem extends Error {}
 export async function gateway(
   method: "GET" | "POST" | "DELETE",
   path: string,
-  { body, problems = {} }: { body?: object; problems?: Record<number, string> },
+  {
+    body,
+    problems = {},
+    signal,
+  }: {
+    body?: object;
+    problems?: Record<number, string>;
+    signal?: AbortSignal;
+  },
 ): Promise<Response> {
   const { data } = await authClient.token();
   if (!data) throw new Problem(LOGIN_ENDED);
@@ -21,6 +29,7 @@ export async function gateway(
       "Content-Type": "application/json",
     },
     body: body && JSON.stringify(body),
+    signal,
   }).catch(() => {
     throw new Problem("Can't reach ROX. Check your connection, try again.");
   });

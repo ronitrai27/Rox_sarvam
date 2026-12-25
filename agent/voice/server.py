@@ -19,7 +19,7 @@ from voice.call import LANGUAGES, MAX_CALL_S, Call
 
 PORT = 8090
 MAX_CALLS = 4
-KEYS = ("SARVAM_API_KEY", "APP_DATABASE_URL")
+KEYS = ("SARVAM_API_KEY", "APP_DATABASE_URL", "WORKER_KEY")
 log = logging.getLogger("server")
 calls: dict[str, asyncio.Task[None]] = {}
 

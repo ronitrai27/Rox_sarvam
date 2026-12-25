@@ -8,6 +8,7 @@ from typing import Any
 
 from livekit import rtc
 
+from agents.desk import Desk
 from agents.history import History
 from agents.orchestrator import Orchestrator, sarvam
 from voice.conversation import Conversation
@@ -56,6 +57,7 @@ class Call:
             Orchestrator(),
             History(user_id, sarvam(max_tokens=600)),
             self.languages,
+            Desk(user_id),
             self.tell_page,
             language,
         )

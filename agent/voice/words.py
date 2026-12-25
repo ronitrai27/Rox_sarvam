@@ -31,6 +31,11 @@ SCRIPTS = [
 LISTENING = set(
     ["hmm", "hm", "mm", "mhm", "uh", "huh", "yeah", "yes", "ok", "okay", "right", "haan", "han", "haa", "ha", "haanji", "hanji", "ji", "accha", "acha", "achha", "theek", "thik", "hai", "sahi", "हाँ", "हां", "हा", "जी", "हम्म", "हूँ", "हूं", "अच्छा", "ठीक", "है", "सही", "ओके", "ਹਾਂ", "ਹਾਂਜੀ", "ਜੀ", "ਹੰਮ", "ਅੱਛਾ", "ਠੀਕ", "ਹੈ", "ਸਹੀ", "ਓਕੇ", "હા", "હાં", "হ্যাঁ", "হুম", "हो", "होय", "అవును", "ఆఁ", "சரி", "ஆமா", "ಹೌದು", "ಹ್ಞೂಂ", "അതെ", "ہاں", "جی"]
 )
+CLEAR_YES = set("yes yeah yep ok okay sure go send haan han haanji hanji bhej bhejo हाँ हां भेज भेजो ठीक ਹਾਂ ਹਾਂਜੀ ਭੇਜ ਭੇਜੋ હા હાં হ্যাঁ হুম होय అవును ஆமா ಹೌದು അതെ ہاں".split())
+CLEAR_NO = set("no nope don't dont not cancel nahi nahin mat नहीं नही मत ਨਹੀਂ ਨਾ ਮਤ ના না नाही వద్దు வேண்டாம் ಬೇಡ വേണ്ട نہیں".split())
+WITH_IT = set("it please do ahead ji the mail email message karo kar de do that send go जी दो करो दीजिए ਜੀ ਦਿਓ ਕਰੋ है ਹੈ भेज भेजो ਭੇਜ ਭੇਜੋ bhej bhejo".split())
+
+
 def split_words(text: str) -> list[str]:
     return [word for word in re.split(r"[\s.,!?।…\"“”;:\-]+", text.lower().replace("’", "'")) if word]
 
@@ -38,6 +43,14 @@ def split_words(text: str) -> list[str]:
 def is_listening_noise(text: str) -> bool:
     words = split_words(text)
     return 0 < len(words) <= 3 and all(word in LISTENING for word in words)
+
+
+def plain_answer(text: str) -> bool | None:
+    """True or False only for a bare yes or no. Anything longer, like "yes but make it Tuesday", is None: that is a change."""
+    words = set(split_words(text))
+    if words & CLEAR_NO:
+        return False if words <= CLEAR_NO | WITH_IT else None
+    return True if words & CLEAR_YES and words <= CLEAR_YES | WITH_IT else None
 
 
 def script_language(text: str) -> str | None:

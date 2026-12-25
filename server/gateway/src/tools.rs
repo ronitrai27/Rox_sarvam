@@ -1,0 +1,152 @@
+//! Every tool call of every agent: is it allowed, does it need a yes, did it run already? Then it runs once and is written down.
+
+use std::sync::LazyLock;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::Row;
+use uuid::Uuid;
+
+use crate::{composio::{self, Failure}, error::Error, events, jobs, routes::App, user::User};
+
+const LONGEST_SHOWN: usize = 3000;
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Tool {
+    pub name: String,
+    pub app: String,
+    pub doing: String,
+    pub needs_yes: bool,
+    description: String,
+    schema: Value,
+}
+
+#[derive(Clone, Deserialize)]
+pub struct Call {
+    call: String,
+    tool: String,
+    args: Value,
+}
+
+#[derive(Serialize)]
+pub struct Outcome {
+    state: &'static str,
+    result: String,
+}
+
+static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| serde_json::from_str(include_str!("../tools.json")).expect("tools.json"));
+
+pub fn is_app(name: &str) -> bool {
+    TOOLS.iter().any(|tool| tool.app == name)
+}
+
+pub fn allowed(apps: &[String], may_send: bool) -> Vec<Tool> {
+    TOOLS.iter().filter(|tool| apps.contains(&tool.app) && (may_send || !tool.needs_yes)).cloned().collect()
+}
+
+pub async fn run(app: App, user: User, job: Uuid, call: Call) -> Result<Outcome, Error> {
+    let name = (job, call.call.clone());
+    if !app.running.lock().unwrap().insert(name.clone()) {
+        return Err(Error::StillRunning);
+    }
+    let outcome = check_and_run(&app, &user, job, call).await;
+    app.running.lock().unwrap().remove(&name);
+    outcome
+}
+
+async fn check_and_run(app: &App, user: &User, job: Uuid, call: Call) -> Result<Outcome, Error> {
+    let mut tx = jobs::open(app, user).await?;
+    jobs::still_active(&mut tx, job).await?;
+    let wish = sqlx::query("SELECT apps, may_send FROM jobs WHERE id = $1").bind(job).fetch_one(&mut *tx).await?;
+    let known = allowed(&wish.try_get::<Vec<String>, _>("apps")?, wish.try_get("may_send")?);
+    let Some(tool) = known.into_iter().find(|tool| tool.name == call.tool) else {
+        return Ok(Outcome { state: "failed", result: format!("This job may not use {}.", call.tool) });
+    };
+
+    let before = sqlx::query("SELECT tool, args, state, result FROM tool_calls WHERE job_id = $1 AND call = $2")
+        .bind(job)
+        .bind(&call.call)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let args = match before {
+        None => {
+            let state = if tool.needs_yes { "asking" } else { "running" };
+            sqlx::query("INSERT INTO tool_calls (job_id, call, tool, args, state) VALUES ($1, $2, $3, $4, $5)")
+                .bind(job)
+                .bind(&call.call)
+                .bind(&tool.name)
+                .bind(&call.args)
+                .bind(state)
+                .execute(&mut *tx)
+                .await?;
+            if tool.needs_yes {
+                sqlx::query("UPDATE jobs SET state = 'waiting' WHERE id = $1").bind(job).execute(&mut *tx).await?;
+                events::add(&mut tx, job, &format!("asking:{}", call.call), "asking", describe(&tool, &call.call, &call.args)).await?;
+                tx.commit().await?;
+                return Ok(Outcome { state: "waiting", result: String::new() });
+            }
+            call.args
+        }
+        Some(row) => {
+            let (state, result): (String, String) = (row.try_get("state")?, row.try_get("result")?);
+            let args: Value = row.try_get("args")?;
+            if row.try_get::<String, _>("tool")? != call.tool || args != call.args {
+                return Err(Error::BadWish("this call id belongs to another action"));
+            }
+            match state.as_str() {
+                "asking" => return Ok(Outcome { state: "waiting", result }),
+                "refused" => return Ok(Outcome { state: "refused", result }),
+                "done" => return Ok(Outcome { state: "done", result }),
+                "failed" | "unknown" => return Ok(Outcome { state: "failed", result }),
+                "running" if tool.needs_yes => {
+                    tx.rollback().await?;
+                    let failure = Failure::unsure("ROX stopped in the middle of this");
+                    return write_down(app, user, job, &call.call, &tool, Err(failure), 0).await;
+                }
+                _ => args,
+            }
+        }
+    };
+    set_state(&mut tx, job, &call.call, "running", "").await?;
+    events::add(&mut tx, job, &format!("tool_started:{}", call.call), "tool_started", describe(&tool, &call.call, &args)).await?;
+    tx.commit().await?;
+
+    let began = Instant::now();
+    let answer = app.composio.run(user.id, &tool.name, &args).await;
+    write_down(app, user, job, &call.call, &tool, answer, began.elapsed().as_millis() as u64).await
+}
+
+async fn write_down(app: &App, user: &User, job: Uuid, call: &str, tool: &Tool, answer: Result<String, Failure>, ms: u64) -> Result<Outcome, Error> {
+    let (state, result) = match answer {
+        Ok(text) => ("done", text),
+        Err(failure) if failure.unsure && tool.needs_yes => {
+            ("unknown", format!("{}. It may or may not have happened. Do not repeat it: tell the user to check.", failure.text))
+        }
+        Err(failure) => ("failed", failure.text),
+    };
+    let shown: String = composio::cut(result.clone(), LONGEST_SHOWN);
+    let kind = if state == "done" { "tool_done" } else { "tool_failed" };
+
+    let mut tx = jobs::open(app, user).await?;
+    set_state(&mut tx, job, call, state, &result).await?;
+    let data = json!({ "call": call, "tool": tool.name, "ms": ms, "result": shown });
+    events::add(&mut tx, job, &format!("tool_ended:{call}"), kind, data).await?;
+    tx.commit().await?;
+    Ok(Outcome { state: if state == "done" { "done" } else { "failed" }, result })
+}
+
+async fn set_state(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, job: Uuid, call: &str, state: &str, result: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE tool_calls SET state = $3, result = $4 WHERE job_id = $1 AND call = $2")
+        .bind(job)
+        .bind(call)
+        .bind(state)
+        .bind(result)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+fn describe(tool: &Tool, call: &str, args: &Value) -> Value {
+    json!({ "call": call, "tool": tool.name, "app": tool.app, "doing": tool.doing, "args": args, "needs_yes": tool.needs_yes })
+}

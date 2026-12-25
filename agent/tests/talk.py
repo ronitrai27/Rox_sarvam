@@ -1,7 +1,7 @@
 """Has two real calls with ROX over WebRTC, with a recorded voice, and prints how fast she answers. Uses paid Sarvam calls.
 
 Start the voice server first, then from agent/:  uv run --env-file ../.env python tests/talk.py
-Add "languages" to have one call in ten languages instead.
+Add "languages" to have one call in ten languages instead, or "work" to give her a job while the gateway and the worker run.
 It makes a user for the test and deletes it afterwards. The second call checks that she remembers the first one.
 """
 
@@ -43,6 +43,10 @@ LANGUAGES = [
     ("আমার আজ কিছু করতে ইচ্ছে করছে না।", "bn-IN"),
     ("ನನಗೆ ಇವತ್ತು ಕೆಲಸ ಮಾಡೋಕೆ ಮನಸ್ಸಿಲ್ಲ.", "kn-IN"),
     ("എനിക്ക് ഇന്ന് ജോലി ചെയ്യാൻ തോന്നുന്നില്ല.", "ml-IN"),
+]
+WORK = [
+    ("What are the top three stories on Hacker News right now? Please look and tell me.", "en-IN"),
+    ("Why is it taking so long?", "en-IN"),
 ]
 SECOND_CALL = [("What is my name, and what have I been putting off?", "en-IN")]
 
@@ -88,7 +92,7 @@ class Person:
     @staticmethod
     def show(event) -> None:
         if event["type"] in ("turn", "agent", "error"):
-            print(f"  {event['type']:6}", event.get("text") or event.get("message"))
+            print(f"  {time.strftime('%X')} {event['type']:6}", event.get("text") or event.get("message"))
 
     async def speak(self) -> None:
         while True:
@@ -115,9 +119,10 @@ class Person:
         async with asyncio.timeout(10):
             while self.started < began:
                 await asyncio.sleep(0.005)
+        waited = (self.started - asked) * 1000
         while time.perf_counter() - self.last_sound < 1.2:
             await asyncio.sleep(0.02)
-        return (self.started - asked) * 1000
+        return waited
 
     async def interrupt(self, question, clip) -> float:
         asked = await self.say(question)
@@ -137,7 +142,7 @@ async def main() -> None:
         "Tell me a long story about a tiger, at least six sentences.",
         "Wait, stop. Tell me one fact about Pune instead.",
     )
-    calls = [LANGUAGES] if "languages" in sys.argv else [FIRST_CALL, SECOND_CALL]
+    calls = [LANGUAGES] if "languages" in sys.argv else [WORK] if "work" in sys.argv else [FIRST_CALL, SECOND_CALL]
     clips = await record([*(line for call in calls for line in call), (story, "en-IN"), (stop, "en-IN")])
     with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as database:
         user_id = str(database.execute("INSERT INTO users (name) VALUES ('Voice test') RETURNING id").fetchone()[0])
@@ -151,6 +156,8 @@ async def main() -> None:
                     for text, _ in lines:
                         waits.append(await person.ask(clips[text]))
                         print(f"         {waits[-1]:.0f} ms")
+                    if lines is WORK:
+                        await asyncio.sleep(35)
                     if lines is FIRST_CALL:
                         print(
                             f"  went quiet {await person.interrupt(clips[story], clips[stop]):.0f} ms after the interruption began"
@@ -161,6 +168,11 @@ async def main() -> None:
             for table in ("checkpoints", "checkpoint_blobs", "checkpoint_writes"):
                 rows = database.execute(f"DELETE FROM {table} WHERE user_id = %s", (user_id,)).rowcount
                 print(table, rows, "rows")
+            jobs = database.execute("SELECT title, state, tokens FROM jobs WHERE user_id = %s", (user_id,)).fetchall()
+            print("jobs", jobs)
+            for table in ("orders", "tool_calls", "events"):
+                database.execute(f"DELETE FROM {table} WHERE user_id = %s", (user_id,))
+            database.execute("DELETE FROM jobs WHERE user_id = %s", (user_id,))
             database.execute("DELETE FROM users WHERE id = %s", (user_id,))
     print(f"median {median(waits):.0f} ms, slowest {max(waits):.0f} ms")
 

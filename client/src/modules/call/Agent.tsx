@@ -1,16 +1,23 @@
-/** ROX on the page: the face behind everything, the tasks, the words of the call, and the buttons. */
+/** ROX on the page: the face behind everything, the panel with its work, the words of the call, and the buttons. */
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ActivityPanel } from "@/modules/activity/ActivityPanel";
+import { useActivity } from "@/modules/activity/useActivity";
 import { Captions } from "./Captions";
 import { Controls } from "./Controls";
-import { TaskList } from "./TaskList";
 import { useAgent } from "./useAgent";
 
 export function Agent({ signedIn }: { signedIn: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [language, setLanguage] = useState("auto");
   const { view, faceless, call, microphone } = useAgent(canvas);
+  const activity = useActivity(signedIn);
+  const working = activity.jobs.some((job) => job.state === "running");
+  const besidePanel =
+    signedIn && activity.open ? "lg:w-[calc(100%-26.75rem)]" : "";
+
+  useEffect(() => call.current?.setWorking(working), [call, working]);
 
   function changeLanguage(code: string) {
     setLanguage(code);
@@ -23,13 +30,12 @@ export function Agent({ signedIn }: { signedIn: boolean }) {
         ref={canvas}
         role="img"
         aria-label="ROX"
-        className="fixed inset-0 size-full"
+        className={`fixed inset-0 size-full ${besidePanel}`}
       />
-      <TaskList
-        tasks={view.tasks}
-        onDecide={(task, yes) => call.current?.decide(task, yes)}
-      />
-      <div className="pointer-events-none fixed inset-x-0 top-[58%] bottom-0 flex flex-col items-center gap-4 px-5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {signedIn && <ActivityPanel {...activity} />}
+      <div
+        className={`pointer-events-none fixed top-[58%] bottom-0 left-0 flex w-full flex-col items-center gap-4 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] ${besidePanel}`}
+      >
         {faceless && (
           <p className="text-quiet">
             Turn on hardware acceleration in your browser to see ROX.

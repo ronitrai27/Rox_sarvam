@@ -6,6 +6,7 @@
 @import "../modules/brand/dialog.css";
 @import "../modules/connections/marquee.css";
 @import "../modules/call/captions.css";
+@import "../modules/activity/activity.css";
 
 :root {
   --background: #fcfbfa;
