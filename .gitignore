@@ -20,3 +20,6 @@ CLAUDE.local.md
 
 # rust
 target/
+
+# downloaded by voice/setup.py
+agent/voice/bin/

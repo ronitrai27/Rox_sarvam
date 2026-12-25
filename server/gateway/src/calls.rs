@@ -4,11 +4,18 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{error::Error, routes::App, user::User};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 pub struct Wish {
+    language: String,
+}
+
+#[derive(Serialize)]
+struct Call {
+    user_id: Uuid,
     language: String,
 }
 
@@ -19,9 +26,10 @@ pub struct Room {
 }
 
 pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -> Result<Json<Room>, Error> {
+    let call = Call { user_id: user.id, language: wish.language };
     let answer = reqwest::Client::new()
         .post(format!("{}/call", app.voice_url))
-        .json(&wish)
+        .json(&call)
         .send()
         .await
         .map_err(Error::VoiceDown)?;

@@ -69,6 +69,12 @@ Database and gateway, from the root folder:
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
 
+Voice server, from `agent/`. It needs `SARVAM_API_KEY` in `.env`:
+- Once: `uv sync`, then `uv run python -m voice.setup` (downloads LiveKit and the Silero voice detector)
+- Run: `uv run --env-file ../.env python -m voice.server`, then press **Start talking** on the page
+- Free tests: `uv run pytest tests/test_ears.py tests/test_conversation.py tests/subagents -q`
+- Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running
+
 Page, from `client/`: `pnpm dev`, `pnpm lint`, `pnpm build`. Open http://localhost:3000.
 Google login needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, with `http://localhost:3000/api/auth/callback/google` as the redirect address.
 Add the worker commands here as they are built. Windows here has no MSVC linker, so Rust builds in Docker.

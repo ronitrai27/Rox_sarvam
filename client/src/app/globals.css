@@ -5,6 +5,7 @@
 @import "../modules/brand/glass.css";
 @import "../modules/brand/dialog.css";
 @import "../modules/connections/marquee.css";
+@import "../modules/call/captions.css";
 
 :root {
   --background: #fcfbfa;

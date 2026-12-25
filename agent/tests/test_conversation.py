@@ -1,0 +1,266 @@
+"""Free tests for the conversation, the orchestrator and its memory: a scripted model, a fake voice, no network.
+Run: uv run pytest tests -q"""
+
+import asyncio
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agents.history import COMPACT_AFTER, KEEP, History
+from agents.orchestrator import Orchestrator
+from voice.conversation import Conversation
+from voice.words import cut_sentences, is_listening_noise, spoken_language, written_language
+
+LONG = "One two three four five six seven eight nine ten. " * 6
+
+
+class Model(BaseChatModel):
+    answers: dict
+    seen: list
+    wait: float = 0
+
+    @property
+    def _llm_type(self):
+        return "scripted"
+
+    def _generate(self, messages, stop=None, run_manager=None, **_):
+        raise NotImplementedError
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **_):
+        self.seen.append(messages)
+        await asyncio.sleep(self.wait)
+        last = messages[-1].text
+        answer = next((text for words, text in self.answers.items() if words in last), "Okay.")
+        if answer == "crash":
+            raise ConnectionError
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(answer))])
+
+
+class FakeTTS:
+    def __init__(self):
+        self.said = []
+
+    async def say(self, text, _language):
+        self.said.append(text)
+        await asyncio.sleep(0)
+        yield b"\1\1" * 640 * len(text.split())
+
+
+class FakeSpeaker:
+    queued_duration = 0.0
+    played = 0
+
+    def clear_queue(self):
+        pass
+
+    async def capture_frame(self, _frame):
+        self.played += 1
+        await asyncio.sleep(0.002)
+
+    async def wait_for_playout(self):
+        await asyncio.sleep(0)
+
+
+class FakeEars:
+    rox_talking = False
+
+
+class Live:
+    def __init__(self, answers, saver=None, wait=0):
+        self.events, self.model = [], Model(answers=answers, seen=[], wait=wait)
+        self.history = History("user-1", self.model, saver or InMemorySaver())
+        self.speaker, self.tts = FakeSpeaker(), FakeTTS()
+        self.talk = Conversation(
+            FakeEars(), self.speaker, self.tts, Orchestrator(self.model), self.history, self.events.append, "en-IN"
+        )
+
+    async def __aenter__(self):
+        self.running = asyncio.create_task(self.talk.run())
+        await asyncio.sleep(0.05)
+        return self
+
+    async def __aexit__(self, *_):
+        self.running.cancel()
+        await asyncio.gather(self.running, return_exceptions=True)
+
+    def start(self):
+        self.talk.on_ears({"type": "speech"})
+
+    def pause(self, text):
+        self.talk.on_ears({"type": "text", "text": text, "final": True, "language": "en-IN"})
+
+    def end(self, text):
+        self.talk.on_ears({"type": "turn", "text": text, "language": "en-IN", "voice_ended": 0.0})
+
+    def say(self, text):
+        self.start()
+        self.pause(text)
+        self.end(text)
+
+    async def until(self, check):
+        async with asyncio.timeout(5):
+            while not check():
+                await asyncio.sleep(0.005)
+
+    async def silence(self):
+        await self.until(lambda: self.talk.current is None)
+
+    async def halfway(self):
+        await self.until(lambda: self.talk.mouth.line and self.talk.mouth.line.played > 20_000)
+
+    def heard(self):
+        return [event["text"] for event in self.events if event["type"] == "agent"]
+
+    def asked(self, words):
+        return [messages for messages in self.model.seen if words in messages[-1].text]
+
+
+def run(test):
+    asyncio.run(test())
+
+
+def test_an_early_reply_waits_for_the_end_of_the_turn():
+    async def go():
+        async with Live({"Hello": "Hi there."}) as live:
+            live.start()
+            live.pause("Hello")
+            await asyncio.sleep(0.1)
+            assert live.tts.said[-1] == "Hi there." and live.speaker.played == 0
+            live.end("Hello")
+            await live.silence()
+            assert live.heard() == ["Hi there."] and len(live.asked("Hello")) == 1
+            assert "never spoken with this user" in live.asked("Hello")[0][0].text
+
+    run(go)
+
+
+def test_an_early_reply_is_thrown_away_if_the_user_goes_on():
+    async def go():
+        async with Live({"and Karan": "Both then.", "Email Priya": "Just her."}) as live:
+            live.start()
+            live.pause("Email Priya")
+            await asyncio.sleep(0.05)
+            live.talk.on_ears({"type": "resume"})
+            live.pause("Email Priya and Karan")
+            live.end("Email Priya and Karan")
+            await live.silence()
+            assert live.heard() == ["Both then."]
+            assert [message.text for message in live.history.messages()] == ["Email Priya and Karan", "Both then."]
+
+    run(go)
+
+
+def test_a_cough_or_haan_lets_her_go_on():
+    async def go():
+        async with Live({"story": LONG}) as live:
+            live.say("Tell me a story")
+            await live.halfway()
+            live.start()
+            position = live.talk.mouth.line.played
+            await asyncio.sleep(0.05)
+            assert live.talk.mouth.line.played == position
+            live.talk.on_ears({"type": "noise"})
+            await live.until(lambda: live.talk.mouth.line.played > position + 5000)
+            live.say("haan")
+            await live.silence()
+            assert len(live.heard()) == 6 and len(live.history.messages()) == 2
+
+    run(go)
+
+
+def test_haan_right_after_her_question_is_an_answer():
+    async def go():
+        async with Live({"help": "One two three four. Shall we start?", "haan": "Great."}) as live:
+            live.say("I need help")
+            await live.until(lambda: live.talk.current and live.talk.current.line.almost_over())
+            live.say("haan")
+            await live.silence()
+            assert live.heard()[-1] == "Great."
+
+    run(go)
+
+
+def test_interrupted_she_remembers_only_what_was_heard():
+    async def go():
+        async with Live({"story": LONG, "Stop": "Sure.", "Next": "Fine."}) as live:
+            live.say("Tell me a story")
+            await live.halfway()
+            live.say("Stop please")
+            await live.silence()
+            said = live.history.messages()[1].text
+            assert 10 < len(said) < 200 and LONG.startswith(said)
+            assert "interrupted you" in live.asked("Stop")[0][0].text
+            live.say("Next one")
+            await live.silence()
+            assert "interrupted you" not in live.asked("Next")[0][0].text
+
+    run(go)
+
+
+def test_a_failing_model_is_said_out_loud():
+    async def go():
+        async with Live({"Hello": "crash"}) as live:
+            live.say("Hello")
+            await live.silence()
+            assert "lost my connection" in live.heard()[0]
+
+    run(go)
+
+
+def test_a_slow_model_gets_a_hum_first():
+    async def go():
+        async with Live({"Hello": "Hi there."}, wait=1) as live:
+            live.say("Hello")
+            await live.until(lambda: live.speaker.played)
+            assert not live.asked("Hello")[1:] and live.talk.current.line.sentences == []
+            await live.silence()
+            assert live.heard() == ["Hi there."]
+
+    run(go)
+
+
+def test_the_next_call_remembers_this_one():
+    async def go():
+        saver = InMemorySaver()
+        async with Live({"name": "Hi Asha."}, saver) as live:
+            live.say("My name is Asha")
+            await live.silence()
+        async with Live({"Who": "You are Asha."}, saver) as live:
+            live.say("Who am I?")
+            await live.silence()
+            texts = [message.text for message in live.asked("Who")[0][1:]]
+            assert texts[:2] == ["My name is Asha", "Hi Asha."]
+            notes = [message.text for message in live.history.messages() if "new call started" in message.text]
+            assert len(notes) == 1
+
+    run(go)
+
+
+def test_a_long_history_is_summarised():
+    async def go():
+        async with Live({"Update the memory": "Asha is avoiding her taxes."}) as live:
+            for number in range(COMPACT_AFTER // 2 + 1):
+                live.say(f"Line {number}")
+                await live.silence()
+            await live.until(lambda: live.history.summary)
+            assert len(live.history.messages()) <= KEEP + 1
+            live.say("Next")
+            await live.silence()
+            assert "avoiding her taxes" in live.asked("Next")[0][0].text
+
+    run(go)
+
+
+def test_word_checks():
+    assert all(map(is_listening_noise, ["Haan.", "hmm", "ਹਾਂਜੀ", "अच्छा, ठीक है", "Okay."]))
+    assert not any(map(is_listening_noise, ["haan but wait", "रुको", "", "stop"]))
+    assert written_language("ਮੈਂ GitHub ਦੇਖ ਰਹੀ ਹਾਂ", "en-IN") == "pa-IN" and written_language("Sure", "hi-IN") == "en-IN"
+    assert spoken_language("aaj kaisi ho?", "en-IN") == "hi-IN"
+    assert spoken_language("ajj ki haal hai tera?", "en-IN") == "pa-IN"
+    assert spoken_language("Send it to Karan", "en-IN") == "en-IN"
+    assert cut_sentences("Got it. Dr. Rao is at 10.30 today. ठीक है। And") == (
+        ["Got it.", "Dr. Rao is at 10.30 today.", "ठीक है।"],
+        "And",
+    )
