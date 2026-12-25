@@ -60,14 +60,14 @@ pub async fn read(_: Worker, State(app): State<App>, Path(job): Path<Uuid>) -> R
     let user = owner(&app, job).await?;
     let mut tx = jobs::open(&app, &user).await?;
     jobs::still_active(&mut tx, job).await?;
-    let row = sqlx::query("SELECT task, apps, may_send FROM jobs WHERE id = $1").bind(job).fetch_one(&mut *tx).await?;
+    let row = sqlx::query("SELECT task FROM jobs WHERE id = $1").bind(job).fetch_one(&mut *tx).await?;
     let changes: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id', id::text, 'text', data->>'text') FROM events WHERE job_id = $1 AND kind = 'changed' ORDER BY id",
     )
     .bind(job)
     .fetch_all(&mut *tx)
     .await?;
-    let tools = tools::allowed(&row.try_get::<Vec<String>, _>("apps")?, row.try_get("may_send")?);
+    let tools = tools::offered(&mut tx, job).await?;
     Ok(Json(json!({ "task": row.try_get::<String, _>("task")?, "changes": changes, "tools": tools })))
 }
 
@@ -77,7 +77,7 @@ pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json
     jobs::still_active(&mut tx, job).await?;
 
     match step.kind.as_str() {
-        "started" | "plan" | "retrying" | "thought" | "failed" => {}
+        "started" | "plan" | "retrying" | "thought" | "checked" | "failed" => {}
         "thinking" => inside_the_budget(&mut tx, job).await?,
         "done" => no_unread_change(&mut tx, job).await?,
         _ => return Err(Error::BadWish("unknown kind of step")),

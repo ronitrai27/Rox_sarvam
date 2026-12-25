@@ -1,11 +1,14 @@
-//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, WORKER_KEY, and optionally AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
+//! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, WORKER_KEY, and optionally
+//! TAVILY_API_KEY and FIRECRAWL_API_KEY for web search, AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
 
 use std::{env, error::Error, sync::Arc};
 
 use gateway::composio::{self, Composio};
+use gateway::engines::Engine;
 use gateway::news::News;
 use gateway::routes::{App, router};
 use gateway::token::TokenChecker;
+use gateway::web::Web;
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 
@@ -21,6 +24,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     let composio_key = env::var("COMPOSIO_API_KEY").map_err(|_| "COMPOSIO_API_KEY is not set")?;
 
+    let engine = |base: &str, key: &str| Engine { base: base.into(), key: env::var(key).unwrap_or_default() };
+    let web = Web::new(
+        engine("https://api.tavily.com", "TAVILY_API_KEY"),
+        engine("https://api.firecrawl.dev/v2", "FIRECRAWL_API_KEY"),
+        "https://hn.algolia.com/api/v1".into(),
+    );
+
     let worker_key = env::var("WORKER_KEY").ok().filter(|key| key.len() >= 32).ok_or("WORKER_KEY needs at least 32 letters")?;
 
     let web_origin = web_url.parse()?;
@@ -29,6 +39,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         web_url,
         voice_url,
         composio: Arc::new(Composio::new(composio::API.into(), composio_key)),
+        web: Arc::new(web),
         pool: PgPool::connect_lazy(&database_url)?,
         news: Arc::new(News::default()),
         worker_key,

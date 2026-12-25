@@ -13,6 +13,7 @@ SURE = 0.8
 LONGEST_WAIT_S = 1.0
 
 NEEDS = {
+    "web": "look up facts, news, prices, places, jobs, companies, films or anything else on the internet",
     "gmail": "read, search, draft or send email in Gmail",
     "googlecalendar": "look at the calendar, find free time, create or change events, or send a meeting invite or time",
     "googletasks": "read or change the user's own to-do list, and is no other to-do app such as Linear named",

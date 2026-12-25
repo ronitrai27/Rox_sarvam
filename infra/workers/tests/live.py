@@ -71,7 +71,7 @@ class Person:
 
 
 async def work(me: Person) -> None:
-    job = await me.start(NEWS, ["hackernews"])
+    job = await me.start(NEWS, ["web"])
     end = await me.until(job, "done", "failed")
     me.show("work", job)
     assert end["kind"] == "done"
@@ -97,7 +97,7 @@ async def no(me: Person) -> None:
 
 
 async def change(me: Person) -> None:
-    job = await me.start(NEWS, ["hackernews"])
+    job = await me.start(NEWS, ["web"])
     await me.until(job, "thinking")
     (await me.http.post(f"/v1/jobs/{job}/changes", json={"text": "Make it about Python instead of Rust."})).raise_for_status()
     end = await me.until(job, "done", "failed")

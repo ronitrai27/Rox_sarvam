@@ -24,7 +24,7 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
           <StepIcon step={step} />
           <span className="min-w-0 flex-1 truncate text-[0.9375rem]">
             <span className="font-medium">{step.title}</span>
-            {step.app === "hackernews" || !step.app ? null : (
+            {step.app === "web" || !step.app ? null : (
               <span className="sr-only"> in {step.app}</span>
             )}
           </span>
@@ -32,7 +32,7 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
             <span
               className={`text-sm ${failed ? "text-red-700" : "text-quiet"}`}
             >
-              {step.kind === "note"
+              {step.kind === "note" || step.kind === "check"
                 ? ""
                 : ENDINGS[state as keyof typeof ENDINGS]}
             </span>

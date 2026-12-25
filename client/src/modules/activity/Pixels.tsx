@@ -7,7 +7,7 @@ const PLACES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 const LOOKS: Record<string, { color: string; wave: string }> = {
   thinking: { color: "#ff7a5c", wave: "012123234" },
   waiting: { color: "#ffd24a", wave: "0.0.6.0.0" },
-  hackernews: { color: "#ff9a3d", wave: "0127.3654" },
+  web: { color: "#ff9a3d", wave: "0127.3654" },
   gmail: { color: "#ff86b4", wave: "000222444" },
   github: { color: "#4fd1a1", wave: "..4.23012" },
   slack: { color: "#ffd24a", wave: "052716384" },

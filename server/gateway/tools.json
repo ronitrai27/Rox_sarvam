@@ -2516,93 +2516,73 @@
   }
  },
  {
-  "name": "HACKERNEWS_GET_LATEST_POSTS",
-  "app": "hackernews",
-  "doing": "Read the newest Hacker News posts",
+  "name": "web_search",
+  "app": "web",
+  "doing": "Search the web",
   "needs_yes": false,
-  "description": "The newest Hacker News posts, sorted by time and not by points. Not for top stories.",
+  "description": "Searches the whole web with several search engines, reads the best pages and returns numbered sources: address, date and the passages that answer the question. Use it for every fact that can change or that you are not sure of. If a part of the answer is still missing, call it again with different words.",
   "schema": {
    "type": "object",
    "required": [
-    "tags"
+    "question",
+    "searches"
    ],
    "properties": {
-    "tags": {
+    "question": {
+     "type": "string",
+     "description": "The full question the pages have to answer, in English, with every name, place and year."
+    },
+    "searches": {
      "type": "array",
      "items": {
       "type": "string"
      },
-     "default": [
-      "story"
+     "minItems": 1,
+     "maxItems": 3,
+     "description": "1 to 3 short searches, as you would type them into Google. Each one looks for another part of the question or uses other words."
+    },
+    "newest": {
+     "type": "string",
+     "enum": [
+      "day",
+      "week",
+      "month",
+      "year"
      ],
-     "description": "One of story, ask_hn, show_hn or front_page."
+     "description": "Only pages from the last day, week, month or year. Leave it out unless older pages would be wrong."
     },
-    "size": {
-     "type": "integer",
-     "default": 5,
-     "description": "How many posts, up to 20."
+    "hacker_news": {
+     "type": "string",
+     "description": "Two or three words to also look for on Hacker News, or front_page for its top stories now. Only for what programmers and startup people say. Leave it out for everything else."
     }
    }
   }
  },
  {
-  "name": "HACKERNEWS_SEARCH_POSTS",
-  "app": "hackernews",
-  "doing": "Search Hacker News",
+  "name": "web_read",
+  "app": "web",
+  "doing": "Read web pages",
   "needs_yes": false,
-  "description": "Search Hacker News, the posts with the most points first. For the top stories right now: query \"\" with tags [\"front_page\"], already sorted. Without front_page it searches all years, so check created_at.",
+  "description": "Opens up to 3 pages and returns the passages that answer the question. Only addresses that a search result, another tool or the user gave you.",
   "schema": {
    "type": "object",
    "required": [
-    "query"
+    "urls",
+    "question"
    ],
    "properties": {
-    "query": {
-     "type": "string",
-     "description": "Words to search for. Leave it \"\" to get the top posts for the tags."
-    },
-    "size": {
-     "type": "integer",
-     "default": 5,
-     "description": "How many results, up to 20."
-    },
-    "tags": {
+    "urls": {
      "type": "array",
      "items": {
       "type": "string"
      },
-     "description": "Filter, such as story, comment, ask_hn, show_hn or front_page. Several mean all of them."
+     "minItems": 1,
+     "maxItems": 3,
+     "description": "The full addresses, copied exactly."
     },
-    "page": {
-     "type": "integer",
-     "default": 0
-    }
-   }
-  }
- },
- {
-  "name": "HACKERNEWS_GET_ITEM_WITH_ID",
-  "app": "hackernews",
-  "doing": "Read a Hacker News discussion",
-  "needs_yes": false,
-  "description": "Read one Hacker News post with its comments.",
-  "schema": {
-   "type": "object",
-   "required": [
-    "item_id"
-   ],
-   "properties": {
-    "item_id": {
+    "question": {
      "type": "string",
-     "description": "The number of the post."
-    },
-    "max_depth": {
-     "type": "integer",
-     "default": 1
-    },
-    "max_children": {
-     "type": "integer",
-     "default": 10
+     "description": "What you want to know from these pages, in English."
     }
    }
   }

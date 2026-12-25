@@ -26,9 +26,9 @@ Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackath
   <img src="client/public/apps/linear.png" alt="Linear" height="40">
 </p>
 
-- **Live:** Gmail, Google Calendar, Google Tasks, Notion, Slack, Calendly and Linear. Hacker News is built in and needs no login.
+- **Live:** Gmail, Google Calendar, Google Tasks, Notion, Slack, Calendly and Linear. Web search is built in and needs no login: it asks Tavily, Firecrawl and Hacker News, reads the best pages, and Sarvam Prism checks the answer.
 - **Coming next:** Apollo, Clay, Ahrefs, BuzzSearch and Exa.
-- **35 actions** for the agents. Sending, posting and deleting always wait for your yes.
+- **34 actions** for the agents. Sending, posting and deleting always wait for your yes.
 
 ## How ROX uses Sarvam
 
@@ -38,7 +38,7 @@ ROX runs on four Sarvam products: **Sarvam 105B, Saaras, Prism and Bulbul**.
 |---|---|
 | **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long histories in the background, and summarises while the agent reflects on its memory |
 | **Saaras v4** (speech to text) | You speak a task to any agent, in an Indian language or code-mixed speech |
-| **Sarvam Prism** (fast decisions) | Tells which language you just spoke, also when Punjabi arrives in Latin letters, so ROX answers in it |
+| **Sarvam Prism** (fast decisions) | Tells which language you just spoke, also when Punjabi arrives in Latin letters, so ROX answers in it. Also checks an answer from the web before you get it |
 | **Bulbul v4** (text to speech) | Each agent has its own voice and speaks its reports |
 
 ## Tech stack
@@ -59,7 +59,7 @@ ROX runs on four Sarvam products: **Sarvam 105B, Saaras, Prism and Bulbul**.
 
 You need Docker, [uv](https://docs.astral.sh/uv/), Node.js and pnpm.
 
-1. Copy `.env.example` to `.env`. Put long random texts in `BETTER_AUTH_SECRET` and `WORKER_KEY`, your Sarvam key in `SARVAM_API_KEY`, and your [Temporal Cloud](https://cloud.temporal.io) address, namespace and key in the `TEMPORAL_` lines. `COMPOSIO_API_KEY` lets ROX use apps, and `OPENAI_API_KEY` adds the frontier model.
+1. Copy `.env.example` to `.env`. Put long random texts in `BETTER_AUTH_SECRET` and `WORKER_KEY`, your Sarvam key in `SARVAM_API_KEY`, and your [Temporal Cloud](https://cloud.temporal.io) address, namespace and key in the `TEMPORAL_` lines. `COMPOSIO_API_KEY` lets ROX use apps, `TAVILY_API_KEY` and `FIRECRAWL_API_KEY` let it search the web, and `OPENAI_API_KEY` adds the frontier model.
 2. Start the database and the backend: `docker compose -f infra/docker-compose.yml up -d`
 3. Create the tables: `uv run db/migrate.py`
 4. Start the voice server from `agent/`: `uv sync`, then `uv run python -m voice.setup` once, then `uv run --env-file ../.env python -m voice.server`

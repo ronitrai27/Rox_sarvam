@@ -123,6 +123,17 @@ function next(job: Job, event: GatewayEvent): Job {
         title: "Trying this step again",
         text: data.reason,
       });
+    case "checked":
+      return add({
+        kind: "check",
+        state: data.good ? "done" : "failed",
+        title: data.good ? "Checked the answer" : "Checked, searching again",
+        lines: [
+          `Answers the whole question: ${Math.round(data.complete * 100)}% likely`,
+          `Facts are in the pages it read: ${Math.round(data.backed * 100)}% likely`,
+          "Checked by Sarvam Prism",
+        ],
+      });
     case "changed":
       return add({
         kind: "note",

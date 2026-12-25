@@ -1,5 +1,6 @@
 /** One job from start to end: what was asked, every step on a line, the result, and what it took. */
 import { ChevronDown, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Linked } from "./Linked";
 import { isActive } from "./learn";
 import { Question } from "./Question";
 import { StepRow } from "./StepRow";
@@ -89,7 +90,7 @@ export function JobStory({ job, newest, workerAwake, send }: Props) {
         <p
           className={`mt-2 ml-11 whitespace-pre-line wrap-anywhere ${job.state === "failed" ? "text-red-700" : ""}`}
         >
-          {job.result.replaceAll("**", "")}
+          <Linked>{job.result.replaceAll("**", "")}</Linked>
         </p>
       )}
 

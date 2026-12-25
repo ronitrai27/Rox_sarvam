@@ -12,7 +12,7 @@ export type Details = Record<string, unknown>;
 
 export type Step = {
   key: string;
-  kind: "thinking" | "plan" | "tool" | "note";
+  kind: "thinking" | "plan" | "tool" | "check" | "note";
   state: "now" | "asking" | "done" | "failed" | "refused";
   title: string;
   began: number;

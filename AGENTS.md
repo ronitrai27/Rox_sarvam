@@ -36,6 +36,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 - **One loop, many agents.** An agent is a config (prompt, tools, limits), never its own code.
 - **How a job flows:** the orchestrator or the page asks the gateway for a job. The gateway saves it with an order, the worker picks the order up and starts it in Temporal. Every step and tool call goes through the gateway into the `events` table, and from there live to the panel and to the orchestrator. She only says what is in those events.
 - **The agents' tools** are the list in `server/gateway/tools.json`. A tool that is not there cannot be called.
+- **The web:** `web_search` and `web_read` need no login. One search asks Tavily and Firecrawl, and Hacker News if wanted, merges what they found and reads the best pages. A job has 6 web calls. If the report is not good enough, the agent searches again, twice at most.
 - **Temporal keeps jobs alive.** The model call and the tool call are separate steps, so a crash repeats one step, not the whole job.
 
 ## 3. Models
@@ -44,7 +45,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 | GPT-6 Luna (`gpt-6-luna`), the frontier model | The agents' first choice for planning and calling tools |
 | Sarvam 105B (`sarvam-105b-conversations`) | The fallback when the frontier model hits its limit or gets slow. Also shortens long histories, and summarises while the agent reflects on its memory |
 | Saaras v4 (`saaras:v4`) | Speech to text: the user speaks a task to any agent, in an Indian language or mixed speech |
-| Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it |
+| Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it. Also checks a report from the web before the user gets it: is everything answered, and is it in the pages |
 | Bulbul v4 (`bulbul:v4-flash`) | Text to speech: each agent has its own voice and speaks its reports |
 
 - Read https://docs.sarvam.ai/llms.txt before writing Sarvam code.
@@ -69,6 +70,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 Database and gateway, from the root folder:
 - Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET` and another in `WORKER_KEY`
 - Start both: `docker compose -f infra/docker-compose.yml up -d` (Postgres on 5435, gateway on http://localhost:8080)
+- Web search needs `TAVILY_API_KEY` and `FIRECRAWL_API_KEY` in `.env`, and works with one of them. A new key needs the start command again, not `restart`
 - Connecting apps needs `COMPOSIO_API_KEY` in `.env`: platform.composio.dev, your project, Settings, API Keys
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
@@ -76,12 +78,14 @@ Database and gateway, from the root folder:
 Worker, from `infra/workers/`. It needs the `TEMPORAL_` keys in `.env`, and `OPENAI_API_KEY` for the frontier model:
 - Run: `uv run --env-file ../../.env python worker.py`. Kill it at any moment: the jobs wait and go on when it is back
 - Real jobs, which cost tokens: `uv run --env-file ../../.env python tests/live.py`, or only some of `work missing no change`
+- Free tests: `uv run pytest tests/test_review.py -q`
 
 Voice server, from `agent/`. It needs `SARVAM_API_KEY` in `.env`:
 - Once: `uv sync`, then `uv run python -m voice.setup` (downloads LiveKit and the Silero voice detector)
 - Run: `uv run --env-file ../.env python -m voice.server`, then press **Start talking** on the page
 - Free tests: `uv run pytest tests/test_ears.py tests/test_conversation.py tests/subagents -q`
 - Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running. Add `languages` for one call in ten languages, or `work` for a call that starts a background job
+- One web question, from the words to the report, costs a few credits: `PYTHONPATH=. uv run --env-file ../.env python tests/search.py "your question" English`, with the worker running
 
 Page, from `client/`: `pnpm dev`, `pnpm lint`, `pnpm build`. Open http://localhost:3000.
 Google login needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, with `http://localhost:3000/api/auth/callback/google` as the redirect address.

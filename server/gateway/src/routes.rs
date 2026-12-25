@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-use crate::{calls, composio::Composio, connections, db, error::Error, events, jobs, news::News, token::TokenChecker, user::User, work};
+use crate::{calls, composio::Composio, connections, db, error::Error, events, jobs, news::News, token::TokenChecker, user::User, web::Web, work};
 
 #[derive(Clone)]
 pub struct App {
@@ -21,6 +21,7 @@ pub struct App {
     pub web_url: String,
     pub voice_url: String,
     pub composio: Arc<Composio>,
+    pub web: Arc<Web>,
     pub pool: PgPool,
     pub news: Arc<News>,
     pub worker_key: String,

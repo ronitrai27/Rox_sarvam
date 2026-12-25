@@ -24,7 +24,7 @@ APPS = {
     "calendly": "Calendly",
     "linear": "Linear",
 }
-OPEN_TO_ALL = {"hackernews": "Hacker News"}
+OPEN_TO_ALL = {"web": "the whole web"}
 ENDED = {"done", "failed", "stopped"}
 SHOWN = 6
 
@@ -101,7 +101,7 @@ class Job:
         if self.state in ENDED:
             parts.append(f"really sent or changed: {', '.join(changed) or 'NOTHING'}")
             if self.result:
-                parts.append(f"{'why it failed' if self.state == 'failed' else 'the report'}: {self.result[:900]}")
+                parts.append(f"{'why it failed' if self.state == 'failed' else 'the report'}: {self.result[:2500]}")
         return " | ".join(parts)
 
 

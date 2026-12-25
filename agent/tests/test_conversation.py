@@ -294,7 +294,7 @@ def test_a_long_history_is_summarised():
     run(go)
 
 
-START = {"name": "start_job", "args": {"say": "On it.", "title": "Mail", "task": "Read the mail", "apps": ["hackernews"], "may_send": False}}
+START = {"name": "start_job", "args": {"say": "On it.", "title": "Mail", "task": "Read the mail", "apps": ["web"], "may_send": False}}
 ASKING = {"call": "c1", "doing": "Send an email", "args": {"to": "raj@homes.example"}, "needs_yes": True}
 
 

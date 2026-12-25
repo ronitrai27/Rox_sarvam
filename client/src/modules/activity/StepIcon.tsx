@@ -1,10 +1,11 @@
 /** The square beside a step: the app's logo, a sign for the rest, and ROX itself on the step that is running. */
 import {
+  Globe,
   Lightbulb,
   ListChecks,
-  Newspaper,
   Pencil,
   RotateCcw,
+  ShieldCheck,
   Wrench,
 } from "lucide-react";
 import Image from "next/image";
@@ -50,7 +51,8 @@ function Sign({ step }: { step: Step }) {
   const Icon = {
     thinking: Lightbulb,
     plan: ListChecks,
-    tool: step.app === "hackernews" ? Newspaper : Wrench,
+    tool: step.app === "web" ? Globe : Wrench,
+    check: step.state === "failed" ? RotateCcw : ShieldCheck,
     note: step.state === "failed" ? RotateCcw : Pencil,
   }[step.kind];
   return <Icon className="size-4 text-quiet" strokeWidth={1.75} aria-hidden />;
