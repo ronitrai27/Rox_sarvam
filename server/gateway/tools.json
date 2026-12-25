@@ -2586,5 +2586,143 @@
     }
    }
   }
- }
+ },
+  {
+    "name": "computer_open",
+    "app": "computer",
+    "doing": "Open a website",
+    "needs_yes": false,
+    "description": "Opens an address in the browser of your own computer. Returns the text of the whole page, facts about it and the numbered items you can use.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "url"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "The address, such as example.com/jobs."
+        }
+      }
+    }
+  },
+  {
+    "name": "computer_read",
+    "app": "computer",
+    "doing": "Read the page",
+    "needs_yes": false,
+    "description": "Reads the open page again. With find it searches the whole page, however long, and returns the places that match. Without find it returns one part of the text.",
+    "schema": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "find": {
+          "type": "string",
+          "description": "2 to 6 words that could stand near what you look for, other words for it too, in the language of the page."
+        },
+        "part": {
+          "type": "integer",
+          "description": "Which part, starting at 1. Only without find."
+        }
+      }
+    }
+  },
+  {
+    "name": "computer_click",
+    "app": "computer",
+    "doing": "Click",
+    "needs_yes": false,
+    "description": "Clicks one link, button, tab or choice and shows what changed.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "item",
+        "name"
+      ],
+      "properties": {
+        "item": {
+          "type": "integer",
+          "description": "The number of the item in the newest list."
+        },
+        "name": {
+          "type": "string",
+          "description": "The words on that item, copied."
+        }
+      }
+    }
+  },
+  {
+    "name": "computer_fill",
+    "app": "computer",
+    "doing": "Fill in fields",
+    "needs_yes": false,
+    "description": "Fills in fields, lists, choices and checkboxes, all in one call. A single search field is also searched. Says what is still empty.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "fields"
+      ],
+      "properties": {
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "item",
+              "value"
+            ],
+            "properties": {
+              "item": {
+                "type": "integer",
+                "description": "The number of the item in the newest list."
+              },
+              "value": {
+                "type": "string",
+                "description": "The text to type, the option to pick, or on or off for a choice or checkbox. Dates as 2026-01-31, times as 19:30."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "computer_scroll",
+    "app": "computer",
+    "doing": "Scroll",
+    "needs_yes": false,
+    "description": "Scrolls to see the buttons and links further down or up, or to make a page load more. Not needed for reading.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "down"
+      ],
+      "properties": {
+        "down": {
+          "type": "boolean",
+          "description": "True for down, false for up."
+        }
+      }
+    }
+  },
+  {
+    "name": "computer_send",
+    "app": "computer",
+    "doing": "Send the form",
+    "needs_yes": true,
+    "description": "Presses the button that sends, books, buys, posts or deletes. The user sees everything that is filled in and has to say yes first.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "item"
+      ],
+      "properties": {
+        "item": {
+          "type": "integer",
+          "description": "The number of the item in the newest list."
+        }
+      }
+    }
+  }
 ]

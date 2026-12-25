@@ -4,7 +4,8 @@
 
 She never does the work herself, so she is always free to talk: her only tools start, change and stop a background job. A reply is
 often prepared while the user may still go on, and then thrown away, so a tool call is only handed out here. The conversation carries
-it out once the user has really finished. What was said and heard is saved by history.py.
+it out once the user has really finished. A reply that has to use a tool comes in one piece, because Sarvam's stream breaks the first
+part of a required tool call. Text beside such a call is dropped: it is often the call itself, written out. What was said and heard is saved by history.py.
 """
 
 import contextlib
@@ -39,6 +40,7 @@ How you help:
 What you can get done:
 - Background workers do real work with: {apps}. If a request needs anything from these, even just looking something up, call start_job right away. Do not ask first: looking is safe, and the system asks the user before anything is sent. Steps that belong together are one job, unrelated goals are separate jobs.
 - What you remember about the world is old. For anything that can have changed or that you are not sure of, such as news, films, people, prices, places, jobs, companies or dates, call start_job with the app web. Never answer it from memory and never say you cannot look it up. Put everything you know about the user that helps the search into the task.
+- If they name a website to look at, or want something clicked or a form filled in on it, call start_job with the app computer. Put the address and every value for the form into the task. If you know neither the address nor the name of the site, ask for it.
 - Never wait for a detail before looking something up, such as a city or a skill. Call start_job first with what you know, then you may ask for the detail. When they tell you, call change_job. Words alone start nothing: if you say you are looking, start_job has to be called in the same reply.
 - Not connected yet: {missing}. If they need one of these, say it is not connected and that the Connect button at the top right does it. Never start a job for it.
 - Nothing else is possible yet: no reminders, no phone calls. Say so in a few words and offer what you can do now.
@@ -67,9 +69,11 @@ class Context:
     apps: dict[str, str] = field(default_factory=dict)
     missing: list[str] = field(default_factory=list)
     may_act: bool = True
+    must_act: bool = False
+    working: bool = False
 
 
-def job_tools(apps: list[str]) -> list[dict[str, Any]]:
+def job_tools(apps: list[str], working: bool = False) -> list[dict[str, Any]]:
     say = {"type": "string", "description": "Up to eight words to speak right now, in the user's language, such as: On it, I'm checking your mail."}
     job = {"type": "string", "description": "The name in the list, such as job1."}
     tools = {
@@ -79,7 +83,7 @@ def job_tools(apps: list[str]) -> list[dict[str, Any]]:
                 "say": say,
                 "title": {"type": "string", "description": "2 to 5 English words for the screen, such as: Reply to the landlord."},
                 "task": {"type": "string", "description": "The full task in English, with every name, date and detail the user gave."},
-                "apps": {"type": "array", "items": {"type": "string", "enum": apps}, "description": "Every app it needs and no other."},
+                "apps": {"type": "array", "items": {"type": "string", "enum": apps}, "description": "Every app it needs and no other. To go to, open, check or use one site the user names: computer. To find things on the internet: web."},
                 "may_send": {
                     "type": "boolean",
                     "description": "True only if the user asked to send, post, share, book or change a calendar. A draft or a look is false.",
@@ -102,6 +106,7 @@ def job_tools(apps: list[str]) -> list[dict[str, Any]]:
             },
         }
         for name, (description, fields) in tools.items()
+        if working or name == "start_job"
     ]
 
 
@@ -142,7 +147,12 @@ class Orchestrator:
         )
         question = HumanMessage(f"{last.text}\n[Reply in {context.language}, unless they just asked for another language]")
         can_act = context.may_act and context.apps
-        model = self.model.bind_tools(job_tools(list(context.apps))) if can_act else self.model
+        model, tools = self.model, job_tools(list(context.apps), context.working)
+        if can_act and context.must_act:
+            whole = model.model_copy(update={"disable_streaming": True})
+            model = whole.bind_tools(tools, tool_choice="required")
+        elif can_act:
+            model = model.bind_tools(tools)
         return {"messages": [await model.ainvoke([SystemMessage(system), *earlier, question])]}
 
     @staticmethod
@@ -162,7 +172,7 @@ class Orchestrator:
             if not isinstance(message, AIMessage):
                 continue
             whole = whole + message if isinstance(whole, AIMessageChunk) and isinstance(message, AIMessageChunk) else message
-            if message.text:
+            if message.text and not (context.must_act and message.tool_calls):
                 yield str(message.text)
         for call in whole.tool_calls if whole else []:
             yield call

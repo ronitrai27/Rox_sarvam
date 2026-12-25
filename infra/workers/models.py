@@ -2,12 +2,13 @@
 
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from typing import Any
 
 import openai
-from langchain_core.messages import AIMessage, AnyMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 from langchain_core.rate_limiters import InMemoryRateLimiter
 from langchain_openai import ChatOpenAI
 
@@ -42,22 +43,33 @@ def model(name: str) -> ChatOpenAI:
     )
 
 
-async def ask(messages: list[AnyMessage], tools: list[dict[str, Any]]) -> Answer:
-    until, switched = resting.get(LUNA, (0.0, ""))
+def luna_is_awake() -> bool:
+    return bool(os.environ.get("OPENAI_API_KEY")) and time.monotonic() > resting.get(LUNA, (0.0, ""))[0]
+
+
+async def ask(prompt: Callable[[bool], list[AnyMessage]], tools: list[dict[str, Any]], picture: str | None = None) -> Answer:
+    switched = resting.get(LUNA, (0.0, ""))[1]
     if not os.environ.get("OPENAI_API_KEY"):
         switched = "GPT-6 Luna has no key"
-    elif time.monotonic() > until:
+    elif luna_is_awake():
         try:
-            return await answer(LUNA, messages, tools)
+            return await answer(LUNA, [*prompt(bool(picture)), *screenshot(picture)], tools)
         except openai.BadRequestError:
             raise
         except openai.OpenAIError as error:
             switched = f"GPT-6 Luna could not answer: {why(error)}"
             if isinstance(error, openai.RateLimitError | openai.AuthenticationError | openai.PermissionDeniedError):
                 resting[LUNA] = (time.monotonic() + REST_S, switched)
-    result = await answer(SARVAM, messages, tools)
+    result = await answer(SARVAM, prompt(False), tools)
     result.switched = switched
     return result
+
+
+def screenshot(picture: str | None) -> list[HumanMessage]:
+    if not picture:
+        return []
+    image = {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{picture}"}}
+    return [HumanMessage([{"type": "text", "text": "The screen of your computer right now:"}, image])]
 
 
 async def answer(name: str, messages: list[AnyMessage], tools: list[dict[str, Any]]) -> Answer:

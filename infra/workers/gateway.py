@@ -1,5 +1,6 @@
 """Talks to the Rust gateway: reads a job, writes down a step, runs a tool. The workers have no app keys and no database login."""
 
+import base64
 import os
 from typing import Any
 
@@ -36,6 +37,15 @@ async def step(job: str, key: str, kind: str, **data: Any) -> None:
 
 async def tool(job: str, call_id: str, name: str, args: dict[str, Any]) -> dict[str, str]:
     return await call("POST", f"jobs/{job}/tools", {"call": call_id, "tool": name, "args": args})
+
+
+async def picture(job: str) -> str | None:
+    """What is on the computer's screen, for a model that can see. Without it the work goes on."""
+    try:
+        answer = await http.get(f"/internal/jobs/{job}/picture", timeout=15)
+        return base64.b64encode(answer.raise_for_status().content).decode()
+    except httpx.HTTPError:
+        return None
 
 
 async def orders() -> list[dict[str, Any]]:

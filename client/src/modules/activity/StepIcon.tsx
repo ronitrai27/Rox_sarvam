@@ -3,6 +3,7 @@ import {
   Globe,
   Lightbulb,
   ListChecks,
+  Monitor,
   Pencil,
   RotateCcw,
   ShieldCheck,
@@ -51,7 +52,7 @@ function Sign({ step }: { step: Step }) {
   const Icon = {
     thinking: Lightbulb,
     plan: ListChecks,
-    tool: step.app === "web" ? Globe : Wrench,
+    tool: { web: Globe, computer: Monitor }[step.app ?? ""] ?? Wrench,
     check: step.state === "failed" ? RotateCcw : ShieldCheck,
     note: step.state === "failed" ? RotateCcw : Pencil,
   }[step.kind];

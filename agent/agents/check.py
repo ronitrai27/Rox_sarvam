@@ -14,6 +14,7 @@ LONGEST_WAIT_S = 1.0
 
 NEEDS = {
     "web": "look up facts, news, prices, places, jobs, companies, films or anything else on the internet",
+    "computer": "open one certain website or page and look at it, use it, judge it or fill in a form there",
     "gmail": "read, search, draft or send email in Gmail",
     "googlecalendar": "look at the calendar, find free time, create or change events, or send a meeting invite or time",
     "googletasks": "read or change the user's own to-do list, and is no other to-do app such as Linear named",

@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ActivityPanel } from "@/modules/activity/ActivityPanel";
+import { Computer } from "@/modules/activity/Computer";
 import { useActivity } from "@/modules/activity/useActivity";
 import { Captions } from "./Captions";
 import { Controls } from "./Controls";
@@ -33,6 +34,7 @@ export function Agent({ signedIn }: { signedIn: boolean }) {
         className={`fixed inset-0 size-full ${besidePanel}`}
       />
       {signedIn && <ActivityPanel {...activity} />}
+      {signedIn && <Computer {...activity} />}
       <div
         className={`pointer-events-none fixed top-[58%] bottom-0 left-0 flex w-full flex-col items-center gap-4 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] ${besidePanel}`}
       >

@@ -1,5 +1,5 @@
 //! Starts the gateway. Settings: BETTER_AUTH_URL, APP_DATABASE_URL, COMPOSIO_API_KEY, WORKER_KEY, and optionally
-//! TAVILY_API_KEY and FIRECRAWL_API_KEY for web search, AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
+//! TAVILY_API_KEY and FIRECRAWL_API_KEY for web search, E2B_API_KEY for ROX's own computer, AUTH_KEYS_URL, VOICE_URL and GATEWAY_BIND.
 
 use std::{env, error::Error, sync::Arc};
 
@@ -7,6 +7,7 @@ use gateway::composio::{self, Composio};
 use gateway::engines::Engine;
 use gateway::news::News;
 use gateway::routes::{App, router};
+use gateway::sandbox::{self, Sandboxes};
 use gateway::token::TokenChecker;
 use gateway::web::Web;
 use sqlx::PgPool;
@@ -40,6 +41,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         voice_url,
         composio: Arc::new(Composio::new(composio::API.into(), composio_key)),
         web: Arc::new(web),
+        sandboxes: Arc::new(Sandboxes::new(sandbox::API.into(), sandbox::ADDRESS.into(), env::var("E2B_API_KEY").unwrap_or_default())),
         pool: PgPool::connect_lazy(&database_url)?,
         news: Arc::new(News::default()),
         worker_key,

@@ -27,6 +27,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 | `agent/agents/` | Python | The orchestrator: she talks, hands out jobs and knows where each one is |
 | `agent/memory/` | Python | Long-term memory |
 | `infra/workers/` | Python | The worker: a LangGraph agent whose every step is saved in Temporal Cloud |
+| `infra/computer/` | Python | ROX's own computer on E2B: a browser, the hands that move the mouse, the live view |
 | `infra/` | Docker | Local stack |
 | `db/` | SQL | Numbered migrations |
 
@@ -37,6 +38,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 - **How a job flows:** the orchestrator or the page asks the gateway for a job. The gateway saves it with an order, the worker picks the order up and starts it in Temporal. Every step and tool call goes through the gateway into the `events` table, and from there live to the panel and to the orchestrator. She only says what is in those events.
 - **The agents' tools** are the list in `server/gateway/tools.json`. A tool that is not there cannot be called.
 - **The web:** `web_search` and `web_read` need no login. One search asks Tavily and Firecrawl, and Hacker News if wanted, merges what they found and reads the best pages. A job has 6 web calls. If the report is not good enough, the agent searches again, twice at most.
+- **ROX's own computer:** each job that needs one gets its own on E2B, deleted when the job ends. The page comes back as text and numbered items, so a model that cannot see pictures can use it; Luna also gets a screenshot. A button that sends something is refused until the user says yes to exactly what is filled in. `infra/workers/screen.py` keeps the agent on track. The page shows a small note with **View**, which opens the live screen.
 - **Temporal keeps jobs alive.** The model call and the tool call are separate steps, so a crash repeats one step, not the whole job.
 
 ## 3. Models
@@ -45,7 +47,7 @@ The user talks. The main agent splits what they said into tasks and hands each t
 | GPT-6 Luna (`gpt-6-luna`), the frontier model | The agents' first choice for planning and calling tools |
 | Sarvam 105B (`sarvam-105b-conversations`) | The fallback when the frontier model hits its limit or gets slow. Also shortens long histories, and summarises while the agent reflects on its memory |
 | Saaras v4 (`saaras:v4`) | Speech to text: the user speaks a task to any agent, in an Indian language or mixed speech |
-| Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it. Also checks a report from the web before the user gets it: is everything answered, and is it in the pages |
+| Sarvam Prism (`sarvam-prism`) | Tells which language was just spoken, also when Punjabi arrives in Latin letters, so ROX answers in it. Says if the user wants something done, so ROX has to start the job and not only talk about it. Also checks a report from the web before the user gets it: is everything answered, and is it in the pages |
 | Bulbul v4 (`bulbul:v4-flash`) | Text to speech: each agent has its own voice and speaks its reports |
 
 - Read https://docs.sarvam.ai/llms.txt before writing Sarvam code.
@@ -71,6 +73,7 @@ Database and gateway, from the root folder:
 - Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET` and another in `WORKER_KEY`
 - Start both: `docker compose -f infra/docker-compose.yml up -d` (Postgres on 5435, gateway on http://localhost:8080)
 - Web search needs `TAVILY_API_KEY` and `FIRECRAWL_API_KEY` in `.env`, and works with one of them. A new key needs the start command again, not `restart`
+- The computer needs `E2B_API_KEY` in `.env`. Build it once, and again after a change in `infra/computer/`: `uv run --env-file .env infra/computer/build.py`
 - Connecting apps needs `COMPOSIO_API_KEY` in `.env`: platform.composio.dev, your project, Settings, API Keys
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
@@ -78,11 +81,13 @@ Database and gateway, from the root folder:
 Worker, from `infra/workers/`. It needs the `TEMPORAL_` keys in `.env`, and `OPENAI_API_KEY` for the frontier model:
 - Run: `uv run --env-file ../../.env python worker.py`. Kill it at any moment: the jobs wait and go on when it is back
 - Real jobs, which cost tokens: `uv run --env-file ../../.env python tests/live.py`, or only some of `work missing no change`
-- Free tests: `uv run pytest tests/test_review.py -q`
+- One real job on the computer: `uv run --env-file ../../.env python tests/computer.py "your task" no`
+- Free tests: `uv run pytest tests/test_review.py tests/test_screen.py -q`
 
 Voice server, from `agent/`. It needs `SARVAM_API_KEY` in `.env`:
 - Once: `uv sync`, then `uv run python -m voice.setup` (downloads LiveKit and the Silero voice detector)
 - Run: `uv run --env-file ../.env python -m voice.server`, then press **Start talking** on the page
+- Does Prism know when the user wants work done, 24 small calls: `PYTHONPATH=. uv run --env-file ../.env python tests/measure_intent.py`
 - Free tests: `uv run pytest tests/test_ears.py tests/test_conversation.py tests/subagents -q`
 - Real calls, which cost credits: `uv run --env-file ../.env python tests/talk.py`, with the server running. Add `languages` for one call in ten languages, or `work` for a call that starts a background job
 - One web question, from the words to the report, costs a few credits: `PYTHONPATH=. uv run --env-file ../.env python tests/search.py "your question" English`, with the worker running

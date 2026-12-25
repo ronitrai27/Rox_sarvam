@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::{db, error::Error, events, routes::App, tools, user::User};
+use crate::{computer, db, error::Error, events, routes::App, tools, user::User};
 
 const MAX_ACTIVE: i64 = 3;
 const TOKENS: i32 = 150_000;
@@ -122,6 +122,7 @@ pub async fn stop(State(app): State<App>, user: User, Path(job): Path<Uuid>) -> 
     events::add(&mut tx, job, "stopped", "stopped", json!({})).await?;
     order(&mut tx, job, "stop").await?;
     tx.commit().await?;
+    computer::close(&app, user.id, job);
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,7 +1,8 @@
-//! The front door for the browser. Read it in this order: token, user, db, routes, calls, connections, composio, then jobs, news, events, work, tools, web, engines, and error.
+//! The front door for the browser. Read it in this order: token, user, db, routes, calls, connections, composio, then jobs, news, events, work, tools, web, engines, computer, sandbox, and error.
 
 pub mod calls;
 pub mod composio;
+pub mod computer;
 pub mod connections;
 pub mod db;
 pub mod engines;
@@ -10,6 +11,7 @@ pub mod events;
 pub mod jobs;
 pub mod news;
 pub mod routes;
+pub mod sandbox;
 pub mod token;
 pub mod tools;
 pub mod user;

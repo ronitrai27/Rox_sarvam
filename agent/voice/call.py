@@ -10,6 +10,7 @@ from livekit import rtc
 
 from agents.desk import Desk
 from agents.history import History
+from agents.intent import Intent
 from agents.orchestrator import Orchestrator, sarvam
 from voice.conversation import Conversation
 from voice.ears import FRAME_MS, Ears
@@ -49,6 +50,7 @@ class Call:
         self.stt = SarvamSTT(sarvam_key, self._on_text, self._on_problem, language, keyterms=["ROX"])
         self.tts = SarvamTTS(sarvam_key)
         self.languages = LanguageCheck(sarvam_key)
+        self.intent = Intent()
         self.ears = Ears(self.stt, self._on_ears)
         self.conversation = Conversation(
             self.ears,
@@ -57,6 +59,7 @@ class Call:
             Orchestrator(),
             History(user_id, sarvam(max_tokens=600)),
             self.languages,
+            self.intent,
             Desk(user_id),
             self.tell_page,
             language,
@@ -88,6 +91,7 @@ class Call:
             await asyncio.gather(*self.tasks, return_exceptions=True)
             await self.tts.close()
             await self.languages.close()
+            await self.intent.close()
             await self.room.disconnect()
             log.info("call over: %d turns, %.0f s heard, %d letters spoken", self.ears.turns, self.stt.seconds, self.tts.letters)
 

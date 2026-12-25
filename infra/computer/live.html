@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- The live view inside ROX's page: only looks, never touches. It says to the page around it when the picture is there and when it ends. -->
+<meta charset="utf-8" />
+<title>ROX's computer</title>
+<style>
+  html, body, #screen { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+</style>
+<div id="screen"></div>
+<script type="module">
+  import RFB from "./core/rfb.js";
+  const tell = (state) => parent.postMessage({ rox: state }, "*");
+  const screen = new RFB(document.getElementById("screen"), `wss://${location.host}/websockify`, {
+    credentials: { password: location.hash.slice(1) },
+  });
+  screen.viewOnly = true;
+  screen.scaleViewport = true;
+  screen.background = "#fff";
+  screen.addEventListener("connect", () => tell("live"));
+  screen.addEventListener("disconnect", () => tell("gone"));
+</script>

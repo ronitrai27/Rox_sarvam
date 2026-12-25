@@ -5,13 +5,13 @@ import asyncio
 import time
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.desk import Desk
 from agents.history import COMPACT_AFTER, KEEP, History
-from agents.orchestrator import Orchestrator
+from agents.orchestrator import Context, Orchestrator, job_tools
 from voice.conversation import Conversation
 from voice.language import LanguageCheck
 from voice.words import cut_sentences, is_listening_noise, plain_answer, script_language, written_language
@@ -22,6 +22,7 @@ LONG = "One two three four five six seven eight nine ten. " * 6
 class Model(BaseChatModel):
     answers: dict
     seen: list
+    choices: list = []
     wait: float = 0
 
     @property
@@ -31,7 +32,8 @@ class Model(BaseChatModel):
     def _generate(self, messages, stop=None, run_manager=None, **_):
         raise NotImplementedError
 
-    def bind_tools(self, _tools, **_):
+    def bind_tools(self, _tools, tool_choice="auto", **_):
+        self.choices.append(tool_choice)
         return self
 
     async def _agenerate(self, messages, stop=None, run_manager=None, **_):
@@ -100,6 +102,14 @@ class FakeLanguages:
         return "en-IN"
 
 
+class FakeIntent:
+    async def warm(self):
+        pass
+
+    async def wants_work(self, messages, *_):
+        return "check my mail" in messages[-1].text.lower()
+
+
 class Live:
     def __init__(self, answers, saver=None, wait=0):
         self.events, self.model = [], Model(answers=answers, seen=[], wait=wait)
@@ -113,6 +123,7 @@ class Live:
             Orchestrator(self.model),
             self.history,
             FakeLanguages(),
+            FakeIntent(),
             self.desk,
             self.events.append,
         )
@@ -310,6 +321,40 @@ def test_a_job_starts_only_when_the_user_has_finished(monkeypatch):
             live.end("Check my mail")
             await live.silence()
             assert live.heard() == ["On it."] and [path for path, _ in live.desk.orders] == ["jobs"]
+
+    run(go)
+
+
+def test_a_clear_wish_makes_her_use_a_tool_and_small_talk_does_not():
+    async def go():
+        async with Live({}) as live:
+            live.say("Check my mail")
+            await live.silence()
+            assert set(live.model.choices) == {"required"}
+            live.model.choices.clear()
+            live.say("How are you today")
+            await live.silence()
+            assert set(live.model.choices) == {"auto"}
+
+    run(go)
+
+
+def test_stop_and_change_are_offered_only_while_a_job_is_open():
+    names = [[tool["function"]["name"] for tool in job_tools(["gmail"], working)] for working in (False, True)]
+    assert names == [["start_job"], ["start_job", "change_job", "stop_job"]]
+
+
+def test_text_beside_a_required_tool_call_is_never_spoken():
+    class Both(Model):
+        async def _agenerate(self, messages, stop=None, run_manager=None, **_):
+            call = {"id": "c1", "type": "tool_call", "name": "start_job", "args": {}}
+            return ChatResult(generations=[ChatGeneration(message=AIMessage('[{"name": "start_job"}]', tool_calls=[call]))])
+
+    async def go():
+        rox = Orchestrator(Both(answers={}, seen=[]))
+        context = Context("English", apps={"gmail": "Gmail"}, must_act=True)
+        parts = [part async for part in rox.reply([HumanMessage("Check my mail")], context)]
+        assert [part["name"] for part in parts] == ["start_job"]
 
     run(go)
 

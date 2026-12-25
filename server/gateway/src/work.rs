@@ -10,10 +10,10 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{error::Error, events, jobs, news::wait_for, routes::App, tools, user::User};
+use crate::{computer, error::Error, events, jobs, news::wait_for, routes::App, tools, user::User};
 
 const WAIT_FOR_ORDERS: Duration = Duration::from_secs(5);
-const MAX_THOUGHTS: i64 = 16;
+pub const MAX_THOUGHTS: i64 = 24;
 
 pub struct Worker;
 
@@ -98,6 +98,9 @@ pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json
             .await?;
     }
     tx.commit().await?;
+    if step.kind == "done" || step.kind == "failed" {
+        computer::close(&app, user.id, job);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -112,7 +115,7 @@ async fn waiting(app: &App) -> Result<Vec<Order>, sqlx::Error> {
     rows.iter().map(|row| Ok(Order { id: row.try_get("id")?, job: row.try_get("job_id")?, kind: row.try_get("kind")? })).collect()
 }
 
-async fn owner(app: &App, job: Uuid) -> Result<User, Error> {
+pub async fn owner(app: &App, job: Uuid) -> Result<User, Error> {
     let id: Option<Uuid> = sqlx::query_scalar("SELECT app.owner_of($1)").bind(job).fetch_one(&app.pool).await?;
     Ok(User { id: id.ok_or(Error::JobOver)?, guest: false })
 }

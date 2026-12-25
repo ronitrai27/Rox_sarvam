@@ -4,7 +4,7 @@
 
 think   asks the model what to do next
 act     runs the tools it asked for through the gateway. If the user has to say yes first, it stops here until they answer
-finish  reports. If the user changed the task in the last moment, or a report from the web is not good enough yet, it goes back to think
+finish  reports. If the user changed the task in the last moment, or a report about pages is not good enough yet, it goes back to think
 """
 
 import asyncio
@@ -16,7 +16,7 @@ from typing import Any
 
 import httpx
 import openai
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.errors import GraphInterrupt
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.types import interrupt
@@ -26,10 +26,12 @@ from temporalio.exceptions import ApplicationError
 
 import gateway
 import models
+import screen
 from review import review
 
 MAX_TRIES = 4
 MAX_REVIEWS = 2
+MAX_REVIEWS_OF_A_LOOK = 1
 WEB = "web"
 INDIA = timezone(timedelta(hours=5, minutes=30))
 STEP: dict[str, Any] = {
@@ -142,7 +144,16 @@ async def think(state: State) -> dict[str, Any]:
         {"type": "function", "function": {"name": t["name"], "description": t["description"], "parameters": t["schema"]}}
         for t in details["tools"]
     ]
-    answer = await models.ask([SystemMessage(PROMPT.format(now=now)), *state["messages"], *new], [PLAN, *tools])
+    has_computer = any(tool["app"] == screen.COMPUTER for tool in details["tools"])
+    used_computer = bool(screen.screens(state["messages"]))
+    time_is_up = [HumanMessage(screen.TIME_IS_UP)] if used_computer and not has_computer else []
+    picture = await gateway.picture(job) if used_computer and models.luna_is_awake() else None
+
+    def prompt(sees: bool) -> list[AnyMessage]:
+        rules = screen.RULES.format(looks=screen.SEEING if sees else screen.BLIND) if has_computer or used_computer else ""
+        return [SystemMessage(PROMPT.format(now=now) + rules), *screen.tidy(state["messages"]), *new, *time_is_up]
+
+    answer = await models.ask(prompt, [PLAN, *tools], picture)
     message = answer.message
     for call in message.tool_calls:
         if call["name"] == "plan":
@@ -166,10 +177,13 @@ async def think(state: State) -> dict[str, Any]:
 async def act(state: State) -> dict[str, Any]:
     job, last = state["job"], state["messages"][-1]
     turn = sum(isinstance(message, AIMessage) for message in state["messages"])
+    skipped = screen.skip(last.tool_calls, state["messages"])
 
     async def run(call: dict[str, Any]) -> dict[str, str]:
         if call["name"] == "plan":
             return {"state": "done", "result": "Shown to the user."}
+        if call["id"] in skipped:
+            return {"state": "done", "result": skipped[call["id"]]}
         return await gateway.tool(job, f"{turn}-{call['id']}", call["name"], call["args"])
 
     while True:
@@ -226,12 +240,21 @@ async def finish(state: State) -> dict[str, Any]:
 
 
 async def not_good_enough(state: State, details: dict[str, Any], report: str) -> HumanMessage | None:
-    """Only for reports from the web, and only while the agent can still search."""
+    """Only for reports about pages, and only while the agent can still look something up."""
     messages = state["messages"]
-    pages = [str(m.content) for m in messages if isinstance(m, ToolMessage) and m.name.startswith(WEB) and m.status == "success"]
+    looked = [message for message in messages if isinstance(message, ToolMessage) and message.status == "success"]
+    pages = [str(message.content) for message in looked if message.name.startswith(WEB) or screen.is_computer(message.name)]
     before = sum(str(message.id).startswith("review:") for message in messages)
-    can_search = any(tool["app"] == WEB for tool in details["tools"])
-    if not pages or before >= MAX_REVIEWS or not can_search:
+    can_look = any(tool["app"] in (WEB, screen.COMPUTER) for tool in details["tools"])
+    if not pages or before >= MAX_REVIEWS or not can_look:
+        return None
+    if missing := screen.unread(messages):
+        await gateway.step(state["job"], f"checked:{before}", "checked", good=False, unread=True)
+        return HumanMessage(missing, id=f"review:{before}")
+    only_looked = not any(message.name.startswith(WEB) for message in looked)
+    if only_looked and before >= MAX_REVIEWS_OF_A_LOOK:
+        return None
+    if any(message.name in ("computer_fill", "computer_send") for message in looked):
         return None
     task = "\n".join([details["task"], *(change["text"] for change in details["changes"])])
     opinion = await review(task, report, "\n\n".join(pages), f"{datetime.now(INDIA):%Y-%m-%d}")

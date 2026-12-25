@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-use crate::{calls, composio::Composio, connections, db, error::Error, events, jobs, news::News, token::TokenChecker, user::User, web::Web, work};
+use crate::{calls, composio::Composio, computer, connections, db, error::Error, events, jobs, news::News, sandbox::Sandboxes, token::TokenChecker, user::User, web::Web, work};
 
 #[derive(Clone)]
 pub struct App {
@@ -22,6 +22,7 @@ pub struct App {
     pub voice_url: String,
     pub composio: Arc<Composio>,
     pub web: Arc<Web>,
+    pub sandboxes: Arc<Sandboxes>,
     pub pool: PgPool,
     pub news: Arc<News>,
     pub worker_key: String,
@@ -53,11 +54,13 @@ pub fn router(app: App, web_origin: HeaderValue) -> Router {
         .route("/v1/jobs/{job}/stop", post(jobs::stop))
         .route("/v1/jobs/{job}/rating", post(jobs::rate))
         .route("/v1/jobs/{job}/told", post(jobs::told))
+        .route("/v1/jobs/{job}/computer", get(computer::view))
         .route("/internal/orders", get(work::orders))
         .route("/internal/orders/{id}/sent", post(work::order_sent))
         .route("/internal/jobs/{job}", get(work::read))
         .route("/internal/jobs/{job}/steps", post(work::step))
         .route("/internal/jobs/{job}/tools", post(work::tool))
+        .route("/internal/jobs/{job}/picture", get(computer::picture))
         .layer(cors)
         .with_state(app)
 }

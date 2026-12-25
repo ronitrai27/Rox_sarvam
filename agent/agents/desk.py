@@ -24,7 +24,7 @@ APPS = {
     "calendly": "Calendly",
     "linear": "Linear",
 }
-OPEN_TO_ALL = {"web": "the whole web"}
+OPEN_TO_ALL = {"web": "the whole web", "computer": "a computer with a browser, to open a website, judge it, click there or fill in a form"}
 ENDED = {"done", "failed", "stopped"}
 SHOWN = 6
 

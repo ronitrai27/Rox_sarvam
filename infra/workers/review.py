@@ -26,7 +26,7 @@ QUESTIONS = {
         "type": "noul",
         "instructions": "Are the facts in the report stated in the sources?",
         "criteria": {
-            "true": "The names, dates, numbers and addresses in the report are in the sources",
+            "true": "The names, dates, numbers and addresses in the report are in the sources. Opinions and advice need no source",
             "false": "The report states facts that the sources do not contain, or that they contradict",
         },
     },
@@ -49,7 +49,7 @@ class Review:
         ]
         return (
             f"Your report was checked and not sent yet: {' and '.join(filter(None, problems))}. Compare it with the task, part by part. "
-            "Search for what is missing with other words, or read a promising page. Then write the whole report again."
+            "Look for what is missing: search with other words, or read a promising page. Then write the whole report again, without a word about this check."
         )
 
 

@@ -12,6 +12,7 @@ const LOOKS: Record<string, { color: string; wave: string }> = {
   github: { color: "#4fd1a1", wave: "..4.23012" },
   slack: { color: "#ffd24a", wave: "052716384" },
   googlecalendar: { color: "#5cc8ff", wave: "012345678" },
+  computer: { color: "#b58cff", wave: "036147258" },
   other: { color: "#8f9bff", wave: "024024024" },
 };
 

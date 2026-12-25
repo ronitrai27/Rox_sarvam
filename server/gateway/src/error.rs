@@ -17,6 +17,8 @@ pub enum Error {
     VoiceBusy,
     #[error("Composio did not answer: {0}")]
     AppsDown(reqwest::Error),
+    #[error("the computer did not answer: {0}")]
+    ComputerDown(reqwest::Error),
     #[error("this app cannot be connected")]
     UnknownApp,
     #[error("{0}")]
@@ -52,6 +54,7 @@ impl IntoResponse for Error {
                 tracing::error!(error = %self, "no apps");
                 (StatusCode::BAD_GATEWAY, "apps are not available").into_response()
             }
+            Error::ComputerDown(_) => (StatusCode::BAD_GATEWAY, "the computer is not available").into_response(),
             Error::LoginKeys(_) | Error::Database(_) => {
                 tracing::error!(error = %self, "request failed");
                 (StatusCode::INTERNAL_SERVER_ERROR, "something went wrong").into_response()

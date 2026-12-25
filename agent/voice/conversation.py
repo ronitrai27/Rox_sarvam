@@ -20,8 +20,10 @@ from typing import Any
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage
 
 from agents.check import check
+from agents.desk import ENDED as OVER
 from agents.desk import Desk, Job
 from agents.history import History
+from agents.intent import Intent
 from agents.orchestrator import Context, Orchestrator
 from voice.ears import Ears, sounds_unfinished
 from voice.language import LanguageCheck
@@ -82,13 +84,14 @@ class Conversation:
         orchestrator: Orchestrator,
         history: History,
         languages: LanguageCheck,
+        intent: Intent,
         desk: Desk,
         tell_page: Callable[[dict[str, Any]], None],
         language: str = "auto",
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
         self.ears, self.tts, self.orchestrator, self.history = ears, tts, orchestrator, history
-        self.languages, self.desk = languages, desk
+        self.languages, self.intent, self.desk = languages, intent, desk
         self.tell_page, self.clock = tell_page, clock
         self.mouth = Mouth(speaker, self._started, lambda text: tell_page({"type": "agent", "text": text}), self._ended)
         self.language = "en-IN"
@@ -109,6 +112,7 @@ class Conversation:
             self._spawn(self._prepare_hum(self.language))
             self._spawn(self.orchestrator.warm())
             self._spawn(self.languages.warm())
+            self._spawn(self.intent.warm())
             self._spawn(self._keep_informed())
             await self.mouth.run()
         finally:
@@ -259,11 +263,16 @@ class Conversation:
         return reply
 
     async def _write(self, reply: Reply, messages: list[AnyMessage], extra: str, may_act: bool) -> None:
+        apps, missing, board = self.desk.apps(), self.desk.missing_apps(), self.desk.board()
+        working = any(job.state not in OVER for job in self.desk.jobs.values())
+        must_act = False
         if not reply.question.startswith(NOTE):
-            await self._learn_language(reply.question)
-        context = Context(
-            NAMES[self.language], self.history.summary, extra, self.desk.board(), self.desk.apps(), self.desk.missing_apps(), may_act
-        )
+            learning = self._learn_language(reply.question)
+            if may_act:
+                _, must_act = await asyncio.gather(learning, self.intent.wants_work(messages, apps, missing, board))
+            else:
+                await learning
+        context = Context(NAMES[self.language], self.history.summary, extra, board, apps, missing, may_act, must_act, working)
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
         try:
