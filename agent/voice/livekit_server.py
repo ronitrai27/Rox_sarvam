@@ -5,21 +5,25 @@ import contextlib
 import os
 import secrets
 import subprocess
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 from livekit import api
 
 BIN = Path(__file__).parent / "bin"
-PROGRAM, LOG, PID = BIN / "livekit-server.exe", BIN / "livekit.log", BIN / "livekit.pid"
+WINDOWS = sys.platform == "win32"
+PROGRAM, LOG, PID = BIN / ("livekit-server.exe" if WINDOWS else "livekit-server"), BIN / "livekit.log", BIN / "livekit.pid"
 PORT = 7880
+BIND = os.environ.get("VOICE_BIND", "127.0.0.1")
 URL = f"ws://127.0.0.1:{PORT}"
+IN_DOCKER = ", node_ip: 127.0.0.1" if BIND == "0.0.0.0" else ""
 KEY, SECRET = "rox", secrets.token_hex(32)
 CONFIG = f"""
 port: {PORT}
-bind_addresses: ['127.0.0.1']
+bind_addresses: ['{BIND}']
 keys: {{{KEY}: {SECRET}}}
-rtc: {{tcp_port: {PORT + 1}, udp_port: {PORT + 2}}}
+rtc: {{tcp_port: {PORT + 1}, udp_port: {PORT + 2}{IN_DOCKER}}}
 room: {{max_participants: 2, empty_timeout: 30}}
 """
 
@@ -31,7 +35,7 @@ def room_token(room: str, who: str, valid_s: int) -> str:
 
 
 def stop_leftover() -> None:
-    if PID.exists():
+    if WINDOWS and PID.exists():
         command = ["taskkill", "/F", "/PID", PID.read_text(), "/FI", "IMAGENAME eq livekit-server.exe"]
         subprocess.run(command, capture_output=True)
 
@@ -40,7 +44,7 @@ async def start() -> subprocess.Popen:
     if not PROGRAM.exists():
         raise SystemExit("Run this first:  uv run python -m voice.setup")
     stop_leftover()
-    environment = {"SYSTEMROOT": os.environ["SYSTEMROOT"], "LIVEKIT_CONFIG": CONFIG}
+    environment = {"LIVEKIT_CONFIG": CONFIG} | ({"SYSTEMROOT": os.environ["SYSTEMROOT"]} if WINDOWS else {})
     with LOG.open("w") as log:
         server = subprocess.Popen([str(PROGRAM)], env=environment, stdout=log, stderr=subprocess.STDOUT)
     PID.write_text(str(server.pid))

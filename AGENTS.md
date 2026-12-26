@@ -69,6 +69,13 @@ The user talks. The main agent splits what they said into tasks and hands each t
 11. **Ask the owner before** publishing, posting, submitting, or sending any form or message.
 
 ## 5. Commands
+Everything in Docker, from the root folder, as a judge or a new user runs it. It needs `.env` with `SARVAM_API_KEY`, and the ports of the development setup below have to be free:
+- Start: `docker compose up`. After a change in the code: `docker compose up --build`
+- `compose.yaml` starts it, `Dockerfile` has one image for each part. It has its own database, secrets and local Temporal server, apart from the development setup
+- The computer, once: `docker compose run --rm computer`
+
+To work on the code, start each part on its own:
+
 Database and gateway, from the root folder:
 - Once: copy `.env.example` to `.env` and put any long random text in `BETTER_AUTH_SECRET` and another in `WORKER_KEY`
 - Start both: `docker compose -f infra/docker-compose.yml up -d` (Postgres on 5435, gateway on http://localhost:8080)
@@ -78,7 +85,7 @@ Database and gateway, from the root folder:
 - Create or update the tables: `uv run db/migrate.py`
 - Test the gateway: `docker compose -f infra/docker-compose.yml run --rm --no-deps gateway cargo test -p gateway`
 
-Worker, from `infra/workers/`. It needs the `TEMPORAL_` keys in `.env`, and `OPENAI_API_KEY` for the frontier model:
+Worker, from `infra/workers/`. It needs the `TEMPORAL_` keys in `.env` (without `TEMPORAL_API_KEY` it looks for a local Temporal server at `TEMPORAL_ADDRESS`), and `OPENAI_API_KEY` for the frontier model:
 - Run: `uv run --env-file ../../.env python worker.py`. Kill it at any moment: the jobs wait and go on when it is back
 - Real jobs, which cost tokens: `uv run --env-file ../../.env python tests/live.py`, or only some of `work missing no change`
 - One real job on the computer: `uv run --env-file ../../.env python tests/computer.py "your task" no`

@@ -1,6 +1,7 @@
 """Runs the background jobs. It takes new orders from the gateway to Temporal, and does the steps Temporal hands back.
 
 Run it from infra/workers/:  uv run --env-file ../../.env python worker.py
+Without TEMPORAL_API_KEY it uses a local Temporal server instead of Temporal Cloud.
 Kill it at any moment: the jobs wait in Temporal, and go on from their last finished step when a worker is back.
 """
 
@@ -22,7 +23,7 @@ from job import Job
 from locked import locked
 
 QUEUE = os.environ.get("TEMPORAL_QUEUE", "rox-jobs")
-KEYS = ("TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE", "TEMPORAL_API_KEY", "WORKER_KEY", "SARVAM_API_KEY")
+KEYS = ("TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE", "WORKER_KEY", "SARVAM_API_KEY")
 log = logging.getLogger("worker")
 
 
@@ -69,11 +70,12 @@ async def main() -> None:
     if missing := [key for key in KEYS if not os.environ.get(key)]:
         raise SystemExit(f"Missing in .env: {', '.join(missing)}")
 
+    cloud_key = os.environ.get("TEMPORAL_API_KEY") or None
     client = await Client.connect(
         os.environ["TEMPORAL_ADDRESS"],
         namespace=os.environ["TEMPORAL_NAMESPACE"],
-        api_key=os.environ["TEMPORAL_API_KEY"],
-        tls=True,
+        api_key=cloud_key,
+        tls=bool(cloud_key),
         data_converter=locked(os.environ["WORKER_KEY"]),
     )
     plugin = LangGraphPlugin(graphs={"job": build()})

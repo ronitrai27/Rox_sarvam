@@ -1,7 +1,7 @@
 """The voice server. The Rust gateway checks the login, then asks here for a room; ROX joins it and the call starts.
 
 Run it from agent/:  uv run --env-file ../.env python -m voice.server
-It answers on this machine only, and refuses requests that come from a web page.
+It answers on this machine only, or in Docker on the address in VOICE_BIND, and refuses requests that come from a web page.
 """
 
 import asyncio
@@ -18,6 +18,7 @@ from voice import livekit_server
 from voice.call import LANGUAGES, MAX_CALL_S, Call
 
 PORT = 8090
+HOSTS = (f"localhost:{PORT}", f"host.docker.internal:{PORT}", f"voice:{PORT}")
 MAX_CALLS = 4
 KEYS = ("SARVAM_API_KEY", "APP_DATABASE_URL", "WORKER_KEY")
 log = logging.getLogger("server")
@@ -26,7 +27,7 @@ calls: dict[str, asyncio.Task[None]] = {}
 
 @web.middleware
 async def no_web_pages(request: web.Request, handler) -> web.StreamResponse:
-    if "Origin" in request.headers or request.host not in (f"localhost:{PORT}", f"host.docker.internal:{PORT}"):
+    if "Origin" in request.headers or request.host not in HOSTS:
         raise web.HTTPForbidden()
     return await handler(request)
 
@@ -84,7 +85,7 @@ def main() -> None:
     app = web.Application(middlewares=[no_web_pages])
     app.cleanup_ctx.append(with_livekit)
     app.router.add_post("/call", start_call)
-    web.run_app(app, host="127.0.0.1", port=PORT, print=None, loop=asyncio.SelectorEventLoop())
+    web.run_app(app, host=livekit_server.BIND, port=PORT, print=None, loop=asyncio.SelectorEventLoop())
 
 
 if __name__ == "__main__":

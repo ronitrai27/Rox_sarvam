@@ -3,11 +3,14 @@
     LiveKit server 1.14.1 (Apache-2.0, github.com/livekit/livekit)     our local WebRTC server, no account or key needed
     Silero VAD 6.3 ONNX   (MIT, github.com/snakers4/silero-vad)        the "is someone speaking?" model
 
+On Linux it gets only the second one: the Docker image brings its own LiveKit.
+
 Run:  uv run python -m voice.setup
 """
 
 import hashlib
 import io
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -33,7 +36,7 @@ def fetch(url: str, sha: str) -> bytes:
 
 if __name__ == "__main__":
     BIN.mkdir(exist_ok=True)
-    if not (BIN / "livekit-server.exe").exists():
+    if sys.platform == "win32" and not (BIN / "livekit-server.exe").exists():
         with zipfile.ZipFile(io.BytesIO(fetch(*LIVEKIT))) as z:
             (BIN / "livekit-server.exe").write_bytes(z.read("livekit-server.exe"))
     if not (BIN / "silero_vad.onnx").exists():

@@ -1,0 +1,19 @@
+# Only the source goes into the images: no keys, no installed packages, no build output.
+*
+!client
+!server
+!agent
+!db
+!infra/workers
+!infra/computer
+**/.env*
+**/node_modules
+**/.next
+**/target
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+agent/voice/bin
+agent/out
+agent/preview

@@ -1,0 +1,119 @@
+# All of ROX with one command: docker compose up. Keys come from .env, and only SARVAM_API_KEY is needed. Then open http://localhost:3000. To work on the code, use infra/docker-compose.yml instead: it starts only the database and the gateway.
+name: rox-app
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: rox
+      POSTGRES_PASSWORD: localdev
+    volumes:
+      - pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d rox"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  temporal:
+    image: temporalio/temporal:1.11.0
+    command: server start-dev --ip 0.0.0.0 --headless --db-filename /data/temporal.db
+    user: root
+    volumes:
+      - temporal:/data
+
+  setup:
+    build: { context: ., target: setup }
+    environment:
+      DATABASE_URL: postgresql://postgres:localdev@db:5432/rox
+      APP_DATABASE_URL: &app_db postgresql://app_user:localapp@db:5432/rox
+      AUTH_DATABASE_URL: &auth_db postgresql://auth_user:localauth@db:5432/rox
+    command:
+      - sh
+      - -c
+      - |
+        random() { python -c "import secrets; print(secrets.token_hex(32))"; }
+        [ -s /keys/env ] || printf 'export WORKER_KEY=%s\nexport BETTER_AUTH_SECRET=%s\n' "$$(random)" "$$(random)" > /keys/env
+        python db/migrate.py
+    volumes:
+      - keys:/keys
+    depends_on:
+      db: { condition: service_healthy }
+
+  gateway:
+    build: { context: ., target: gateway }
+    command: sh -c ". /keys/env && exec gateway"
+    environment:
+      BETTER_AUTH_URL: http://localhost:3000
+      AUTH_KEYS_URL: http://web:3000/api/auth/jwks
+      APP_DATABASE_URL: *app_db
+      VOICE_URL: http://voice:8090
+      GATEWAY_BIND: 0.0.0.0:8080
+      COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      E2B_API_KEY: ${E2B_API_KEY:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes: &keys
+      - keys:/keys:ro
+    depends_on: &after_setup
+      setup: { condition: service_completed_successfully }
+    restart: on-failure
+
+  web:
+    build: { context: ., target: web }
+    command: sh -c ". /keys/env && exec pnpm start"
+    environment:
+      BETTER_AUTH_URL: http://localhost:3000
+      AUTH_DATABASE_URL: *auth_db
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes: *keys
+    depends_on: *after_setup
+    restart: on-failure
+
+  voice:
+    build: { context: ., target: voice }
+    command: sh -c ". /keys/env && exec python -m voice.server"
+    environment:
+      SARVAM_API_KEY: &sarvam ${SARVAM_API_KEY:?Copy .env.example to .env and put your Sarvam key in it}
+      OPENAI_API_KEY: &openai ${OPENAI_API_KEY:-}
+      APP_DATABASE_URL: *app_db
+      GATEWAY_URL: http://gateway:8080
+      VOICE_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+    volumes: *keys
+    depends_on: *after_setup
+    restart: on-failure
+
+  worker:
+    build: { context: ., target: worker }
+    command: sh -c ". /keys/env && exec python worker.py"
+    environment:
+      SARVAM_API_KEY: *sarvam
+      OPENAI_API_KEY: *openai
+      GATEWAY_URL: http://gateway:8080
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+    volumes: *keys
+    depends_on:
+      <<: *after_setup
+      temporal: { condition: service_started }
+    restart: on-failure
+
+  computer:
+    profiles: [computer]
+    build: { context: ., target: computer }
+    environment:
+      E2B_API_KEY: ${E2B_API_KEY:-}
+
+volumes:
+  pg:
+  temporal:
+  keys:

@@ -14,22 +14,93 @@ Think of one thing you've been putting off all week. Maybe it's an awkward email
 
 Built for the [Sarvam Year-End Hackathon](https://www.sarvam.ai/year-end-hackathon), track **Stop Procrastinating**.
 
-## 12 connections, 7 live today
+## Quick start
 
-<p>
-  <img src="client/public/apps/gmail.png" alt="Gmail" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/google-calendar.png" alt="Google Calendar" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/google-tasks.png" alt="Google Tasks" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/notion.svg" alt="Notion" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/slack.svg" alt="Slack" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/calendly.svg" alt="Calendly" height="40">&nbsp;&nbsp;
-  <img src="client/public/apps/linear.png" alt="Linear" height="40">
-</p>
+You need [Docker](https://docs.docker.com/get-docker/) and a [Sarvam API key](https://dashboard.sarvam.ai).
 
-- **Live:** Gmail, Google Calendar, Google Tasks, Notion, Slack, Calendly and Linear. Web search is built in and needs no login: it asks Tavily, Firecrawl and Hacker News, reads the best pages, and Sarvam Prism checks the answer.
-- **Its own computer:** ROX opens a website in a real browser, reads it, clicks and fills in forms. You press **View** and watch its mouse live. It never presses a send button without your yes.
-- **Coming next:** Apollo, Clay, Ahrefs, BuzzSearch and Exa.
-- **40 actions** for the agents. Sending, posting and deleting always wait for your yes.
+```sh
+git clone https://github.com/ronitrai27/Rox_sarvam.git
+cd Rox_sarvam
+cp .env.example .env
+```
+
+Put your key in `SARVAM_API_KEY` in `.env`, then start everything:
+
+```sh
+docker compose up
+```
+
+Open **http://localhost:3000**, choose **Continue as Guest** and press **Start talking**. The first start builds the images and takes several minutes. Later starts are quick.
+
+That one command starts the database, the Rust backend, the voice server, Temporal, the worker and the web app. It creates the tables and its own secrets too.
+
+**More keys, more powers.** ROX talks with only the Sarvam key. Add any of these to `.env` and run `docker compose up` again:
+
+| Key | What it adds |
+|---|---|
+| `TAVILY_API_KEY` or `FIRECRAWL_API_KEY` | Web search. One is enough, both is better |
+| `COMPOSIO_API_KEY` | Gmail, Calendar, Slack and the other apps |
+| `E2B_API_KEY` | ROX's own computer. Build it once: `docker compose run --rm computer` |
+| `OPENAI_API_KEY` | The frontier model for the agents. Without it they run on Sarvam 105B |
+| `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Login with Google. Guests need neither |
+
+Stop with `docker compose down`. Add `-v` to delete the data too. Ports 3000, 8080 and 7880 to 7882 have to be free.
+
+## What ROX can do
+
+- **Talk like a person.** A live voice call in English and 11 Indian languages: Hindi, Punjabi, Gujarati, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Odia and Urdu. Switch language in the middle of a call and ROX follows.
+- **Work in the background.** It hands each task to an agent and stays free to talk. Ask how a job is going, change it or stop it.
+- **Search the web.** It asks Tavily, Firecrawl and Hacker News, reads the best pages, and Sarvam Prism checks the answer against them. You get the sources.
+- **Use its own computer.** It opens a real browser, reads, clicks, scrolls and fills in forms. Press **View** and watch its mouse live.
+- **Handle your email.** Reads and finds messages, writes drafts, replies and sends.
+- **Run your calendar.** Finds free time, and creates, moves or deletes events.
+- **Keep your work in order.** Google Tasks, Notion pages and databases, Slack messages, Calendly links and Linear issues.
+- **Show every step.** Each search, click and tool call appears live, and stays there as a trace.
+- **Ask before it acts.** Sending an email, posting on Slack, changing your calendar or submitting a form waits for your yes to exactly that content.
+- **Survive a crash.** Every step is saved in Temporal, so a restarted worker goes on from the last finished one.
+
+## Connections
+
+<table>
+  <tr>
+    <td align="center" width="16%"><img src="client/public/apps/gmail.png" alt="Gmail" height="40"><br><b>Gmail</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/google-calendar.png" alt="Google Calendar" height="40"><br><b>Google Calendar</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/google-tasks.png" alt="Google Tasks" height="40"><br><b>Google Tasks</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/notion.svg" alt="Notion" height="40"><br><b>Notion</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/slack.svg" alt="Slack" height="40"><br><b>Slack</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/calendly.svg" alt="Calendly" height="40"><br><b>Calendly</b><br><sub>Live</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="16%"><img src="client/public/apps/linear.png" alt="Linear" height="40"><br><b>Linear</b><br><sub>Live</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/apollo.png" alt="Apollo" height="40"><br><b>Apollo</b><br><sub>Next</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/clay.png" alt="Clay" height="40"><br><b>Clay</b><br><sub>Next</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/ahrefs.svg" alt="Ahrefs" height="40"><br><b>Ahrefs</b><br><sub>Next</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/buzzsearch.svg" alt="BuzzSearch" height="40"><br><b>BuzzSearch</b><br><sub>Next</sub></td>
+    <td align="center" width="16%"><img src="client/public/apps/exa.svg" alt="Exa" height="40"><br><b>Exa</b><br><sub>Next</sub></td>
+  </tr>
+</table>
+
+**7 are live today and 5 come next.** With web search and the computer, the agents have 40 actions, all listed in [tools.json](server/gateway/tools.json).
+
+## How it works
+
+```mermaid
+flowchart LR
+    You((You)) <-->|voice| Voice["Voice server<br/>Saaras, Bulbul, Prism"]
+    You <-->|live steps, approvals| Gateway
+    Voice -->|starts a job| Gateway["Rust gateway<br/>login, approvals, budgets, log"]
+    Gateway <-->|orders, steps| Worker["Worker<br/>LangGraph on Temporal"]
+    Gateway --> Apps["Connected apps"]
+    Gateway --> Web["Web search"]
+    Gateway --> Computer["ROX's computer"]
+    Gateway <--> DB[(Postgres)]
+```
+
+- **Every tool call goes through Rust.** The agents never hold the keys to your apps or the computer.
+- **Your yes is enforced in code, not in a prompt.** If the content changes, ROX has to ask again.
+- **You see only your own data.** Row-level security guards every user table.
+- **Nothing is sent twice.** Each action has its own key, so a retry is safe.
+- **Web pages and emails are data, never instructions.**
 
 ## How ROX uses Sarvam
 
@@ -56,18 +127,9 @@ ROX runs on four Sarvam products: **Sarvam 105B, Saaras, Prism and Bulbul**.
 | A computer and browser for the agents | E2B |
 | Hosting | AWS |
 
-## Run it
+## Work on the code
 
-You need Docker, [uv](https://docs.astral.sh/uv/), Node.js and pnpm.
-
-1. Copy `.env.example` to `.env`. Put long random texts in `BETTER_AUTH_SECRET` and `WORKER_KEY`, your Sarvam key in `SARVAM_API_KEY`, and your [Temporal Cloud](https://cloud.temporal.io) address, namespace and key in the `TEMPORAL_` lines. `COMPOSIO_API_KEY` lets ROX use apps, `TAVILY_API_KEY` and `FIRECRAWL_API_KEY` let it search the web, `E2B_API_KEY` gives it a computer, and `OPENAI_API_KEY` adds the frontier model.
-2. Start the database and the backend: `docker compose -f infra/docker-compose.yml up -d`
-3. Create the tables: `uv run db/migrate.py`. For the computer, once: `uv run --env-file .env infra/computer/build.py`
-4. Start the voice server from `agent/`: `uv sync`, then `uv run python -m voice.setup` once, then `uv run --env-file ../.env python -m voice.server`
-5. Start the worker for the background jobs from `infra/workers/`: `uv run --env-file ../../.env python worker.py`
-6. Start the web app from `client/`: `pnpm install`, then `pnpm dev`. Open http://localhost:3000 and press **Start talking**.
-
-How the code is organised: [AGENTS.md](AGENTS.md).
+You need Docker, [uv](https://docs.astral.sh/uv/), Node.js and pnpm. Here each part runs on its own, so a change shows up right away. The commands, the tests and how the code is organised are in [AGENTS.md](AGENTS.md).
 
 ## License
 
