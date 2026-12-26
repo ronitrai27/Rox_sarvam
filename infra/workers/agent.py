@@ -147,11 +147,12 @@ async def think(state: State) -> dict[str, Any]:
     has_computer = any(tool["app"] == screen.COMPUTER for tool in details["tools"])
     used_computer = bool(screen.screens(state["messages"]))
     time_is_up = [HumanMessage(screen.TIME_IS_UP)] if used_computer and not has_computer else []
+    own_rules = f"\n\n{details['rules']}" if details.get("rules") else ""
     picture = await gateway.picture(job) if used_computer and models.luna_is_awake() else None
 
     def prompt(sees: bool) -> list[AnyMessage]:
-        rules = screen.RULES.format(looks=screen.SEEING if sees else screen.BLIND) if has_computer or used_computer else ""
-        return [SystemMessage(PROMPT.format(now=now) + rules), *screen.tidy(state["messages"]), *new, *time_is_up]
+        screen_rules = screen.RULES.format(looks=screen.SEEING if sees else screen.BLIND) if has_computer or used_computer else ""
+        return [SystemMessage(PROMPT.format(now=now) + screen_rules + own_rules), *screen.tidy(state["messages"]), *new, *time_is_up]
 
     answer = await models.ask(prompt, [PLAN, *tools], picture)
     message = answer.message

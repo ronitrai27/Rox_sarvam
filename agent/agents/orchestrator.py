@@ -56,6 +56,8 @@ Being honest about jobs. The list below is the only truth:
 Your jobs right now:
 {board}
 
+{rules}
+
 {memory}
 {extra}"""
 
@@ -71,6 +73,7 @@ class Context:
     may_act: bool = True
     must_act: bool = False
     working: bool = False
+    rules: str = ""
 
 
 def job_tools(apps: list[str], working: bool = False) -> list[dict[str, Any]]:
@@ -141,6 +144,7 @@ class Orchestrator:
             language=context.language,
             memory=self._memory(context, first=not earlier),
             extra=context.extra,
+            rules=context.rules,
             apps=", ".join(context.apps.values()) or "none",
             missing=", ".join(context.missing) or "none",
             board=context.board,

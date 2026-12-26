@@ -272,7 +272,7 @@ class Conversation:
                 _, must_act = await asyncio.gather(learning, self.intent.wants_work(messages, apps, missing, board))
             else:
                 await learning
-        context = Context(NAMES[self.language], self.history.summary, extra, board, apps, missing, may_act, must_act, working)
+        context = Context(NAMES[self.language], self.history.summary, extra, board, apps, missing, may_act, must_act, working, self.desk.rules)
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
         try:

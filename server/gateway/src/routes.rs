@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-use crate::{calls, composio::Composio, computer, connections, db, error::Error, events, jobs, news::News, sandbox::Sandboxes, token::TokenChecker, user::User, web::Web, work};
+use crate::{audit, calls, composio::Composio, computer, connections, db, error::Error, events, jobs, news::News, sandbox::Sandboxes, settings, token::TokenChecker, user::User, web::Web, work};
 
 #[derive(Clone)]
 pub struct App {
@@ -38,12 +38,15 @@ impl App {
 pub fn router(app: App, web_origin: HeaderValue) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(web_origin)
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
         .allow_headers([AUTHORIZATION, CONTENT_TYPE]);
 
     Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/me", get(me))
+        .route("/v1/audit", get(audit::list))
+        .route("/v1/audit.csv", get(audit::export))
+        .route("/v1/settings", get(settings::read).put(settings::save))
         .route("/v1/calls", post(calls::start))
         .route("/v1/connections", get(connections::list))
         .route("/v1/connections/{app}", post(connections::connect).delete(connections::disconnect))

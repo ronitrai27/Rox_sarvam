@@ -16,7 +16,7 @@ export default async function HomePage({ searchParams }: PageProps<"/home">) {
         error={error?.toString()}
         cameBack={Boolean(connected)}
       />
-      <Dock />
+      <Dock page="home" />
       <Agent signedIn={Boolean(session)} />
     </>
   );

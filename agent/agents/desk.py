@@ -117,11 +117,12 @@ class Desk:
         self.worker_awake = True
         self.ready = False
         self.connected: list[str] = []
+        self.rules = ""
         self.problems: list[str] = []
         self.on_change: Callable[[], None] = lambda: None
 
     async def run(self) -> None:
-        await self._find_apps()
+        await asyncio.gather(self._find_apps(), self._find_rules())
         while True:
             try:
                 await self._follow()
@@ -138,6 +139,13 @@ class Desk:
             self.connected = [app for app in answer.raise_for_status().json() if app in APPS]
         except httpx.HTTPError as error:
             log.warning("could not read the connected apps: %s", type(error).__name__)
+
+    async def _find_rules(self) -> None:
+        try:
+            answer = await self.http.get("/v1/settings")
+            self.rules = answer.raise_for_status().json()["rules"]
+        except httpx.HTTPError as error:
+            log.warning("could not read the settings: %s", type(error).__name__)
 
     async def _follow(self) -> None:
         wait = httpx.Timeout(8, read=40)

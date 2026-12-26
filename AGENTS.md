@@ -10,6 +10,8 @@ The user talks. The main agent splits what they said into tasks and hands each t
 
 - **`/` is the website.** It gets designed later. Until then it opens `/home`.
 - **`/home` is where the agent lives.** It has the header, the floating glass menu on the left, the connections dialog, and the agent: the face, the call, its captions and the activity panel. The panel shows every step live. On a laptop it opens by itself when a job starts. On a phone or tablet it never does: the panel and the menu stay closed behind an icon, and a toast with a nine-pixel animation says what is going on. Nothing else goes in until the owner says so.
+- **`/audit` is the audit log:** a table of everything the user and ROX did, with filters, search and an export as CSV. Nobody can change or delete a line.
+- **Settings is a large dialog** in the menu: the shortcut (Alt and R starts and ends a call), the persona, the skills, the memory (empty for now) and the tools.
 - **Login is a dialog in the centre of the same page,** never its own page. The glass **Sign up** button at the top right opens it: a calm nature picture on top, then *Continue with Google* and *Continue as Guest*. No email and password.
 - **The logo is alive.** The O in ROX is a creature with eyes: it blinks, looks around and changes shape. It lives in `client/src/modules/brand/`.
 - **Loading always shows the animated logo in the centre.** Never a spinner.
@@ -36,6 +38,8 @@ The user talks. The main agent splits what they said into tasks and hands each t
 - **Database:** Postgres in Docker locally, Neon when deployed. Same migrations.
 - **One loop, many agents.** An agent is a config (prompt, tools, limits), never its own code.
 - **How a job flows:** the orchestrator or the page asks the gateway for a job. The gateway saves it with an order, the worker picks the order up and starts it in Temporal. Every step and tool call goes through the gateway into the `events` table, and from there live to the panel and to the orchestrator. She only says what is in those events.
+- **The audit log** is the view `audit_log`: the steps of every job from `events`, and what the user did from `audit` (sign-ins, calls, connections, settings, exports). A new kind of event needs a line in that view.
+- **Persona and skills** are in `settings`. The gateway writes them as rules, and both the orchestrator and the worker add them to their prompt. They never change what needs a yes.
 - **The agents' tools** are the list in `server/gateway/tools.json`. A tool that is not there cannot be called.
 - **The web:** `web_search` and `web_read` need no login. One search asks Tavily and Firecrawl, and Hacker News if wanted, merges what they found and reads the best pages. A job has 6 web calls. If the report is not good enough, the agent searches again, twice at most.
 - **ROX's own computer:** each job that needs one gets its own on E2B, deleted when the job ends. The page comes back as text and numbered items, so a model that cannot see pictures can use it; Luna also gets a screenshot. A button that sends something is refused until the user says yes to exactly what is filled in. `infra/workers/screen.py` keeps the agent on track. The page shows a small note with **View**, which opens the live screen.

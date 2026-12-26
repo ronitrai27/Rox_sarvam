@@ -4,9 +4,10 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use uuid::Uuid;
 
-use crate::{error::Error, routes::App, user::User};
+use crate::{audit, error::Error, routes::App, user::User};
 
 #[derive(Deserialize)]
 pub struct Wish {
@@ -26,7 +27,7 @@ pub struct Room {
 }
 
 pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -> Result<Json<Room>, Error> {
-    let call = Call { user_id: user.id, language: wish.language };
+    let call = Call { user_id: user.id, language: wish.language.clone() };
     let answer = reqwest::Client::new()
         .post(format!("{}/call", app.voice_url))
         .json(&call)
@@ -38,6 +39,7 @@ pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -
         return Err(Error::VoiceBusy);
     }
     let room = answer.error_for_status().map_err(Error::VoiceDown)?.json().await.map_err(Error::VoiceDown)?;
+    audit::note(&app, &user, "call_started", json!({ "language": wish.language })).await?;
     tracing::info!(user = %user.id, "call started");
     Ok(Json(room))
 }

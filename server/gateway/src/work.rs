@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{computer, error::Error, events, jobs, news::wait_for, routes::App, tools, user::User};
+use crate::{computer, error::Error, events, jobs, news::wait_for, routes::App, settings, tools, user::User};
 
 const WAIT_FOR_ORDERS: Duration = Duration::from_secs(5);
 pub const MAX_THOUGHTS: i64 = 24;
@@ -68,7 +68,8 @@ pub async fn read(_: Worker, State(app): State<App>, Path(job): Path<Uuid>) -> R
     .fetch_all(&mut *tx)
     .await?;
     let tools = tools::offered(&mut tx, job).await?;
-    Ok(Json(json!({ "task": row.try_get::<String, _>("task")?, "changes": changes, "tools": tools })))
+    let rules = settings::find(&mut tx).await?.rules();
+    Ok(Json(json!({ "task": row.try_get::<String, _>("task")?, "changes": changes, "tools": tools, "rules": rules })))
 }
 
 pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json(step): Json<Step>) -> Result<StatusCode, Error> {

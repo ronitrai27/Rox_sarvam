@@ -8,6 +8,7 @@ import { useActivity } from "@/modules/activity/useActivity";
 import { Captions } from "./Captions";
 import { Controls } from "./Controls";
 import { useAgent } from "./useAgent";
+import { useTalkKey } from "./useTalkKey";
 
 export function Agent({ signedIn }: { signedIn: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -19,6 +20,11 @@ export function Agent({ signedIn }: { signedIn: boolean }) {
     signedIn && activity.open ? "lg:w-[calc(100%-26.75rem)]" : "";
 
   useEffect(() => call.current?.setWorking(working), [call, working]);
+
+  useTalkKey(() => {
+    if (view.status === "on") call.current?.stop();
+    else if (signedIn && view.status === "off") call.current?.start(language);
+  });
 
   function changeLanguage(code: string) {
     setLanguage(code);

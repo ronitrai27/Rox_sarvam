@@ -56,6 +56,8 @@ Stop with `docker compose down`. Add `-v` to delete the data too. Ports 3000, 80
 - **Run your calendar.** Finds free time, and creates, moves or deletes events.
 - **Keep your work in order.** Google Tasks, Notion pages and databases, Slack messages, Calendly links and Linear issues.
 - **Show every step.** Each search, click and tool call appears live, and stays there as a trace.
+- **Keep an audit log.** Every step, tool call, approval and sign-in is in one table you can search, filter and export as CSV.
+- **Work your way.** Write its persona, teach it skills, and start a call with **Alt + R**.
 - **Ask before it acts.** Sending an email, posting on Slack, changing your calendar or submitting a form waits for your yes to exactly that content.
 - **Survive a crash.** Every step is saved in Temporal, so a restarted worker goes on from the last finished one.
 

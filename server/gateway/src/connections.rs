@@ -4,8 +4,9 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use serde::Serialize;
+use serde_json::json;
 
-use crate::{error::Error, routes::App, user::User};
+use crate::{audit, error::Error, routes::App, user::User};
 
 const APPS: [&str; 7] = ["gmail", "googlecalendar", "googletasks", "notion", "slack", "calendly", "linear"];
 const GMAIL_SCOPES: &str = "https://mail.google.com/,https://www.googleapis.com/auth/userinfo.email";
@@ -24,6 +25,7 @@ pub async fn connect(State(app): State<App>, user: User, Path(name): Path<String
     let scopes = (name == "gmail").then_some(GMAIL_SCOPES);
     let come_back_to = format!("{}/home?connected={name}", app.web_url);
     let url = app.composio.login_page(user.id, name, scopes, &come_back_to).await.map_err(Error::AppsDown)?;
+    audit::note(&app, &user, "connecting", json!({ "app": name })).await?;
     tracing::info!(user = %user.id, app = name, "connecting");
     Ok(Json(LoginPage { url }))
 }
@@ -31,6 +33,7 @@ pub async fn connect(State(app): State<App>, user: User, Path(name): Path<String
 pub async fn disconnect(State(app): State<App>, user: User, Path(name): Path<String>) -> Result<StatusCode, Error> {
     let name = known(&name)?;
     app.composio.disconnect(user.id, name).await.map_err(Error::AppsDown)?;
+    audit::note(&app, &user, "disconnected", json!({ "app": name })).await?;
     tracing::info!(user = %user.id, app = name, "disconnected");
     Ok(StatusCode::NO_CONTENT)
 }

@@ -7,7 +7,7 @@ const LOGIN_ENDED = "You are signed out. Sign in, then try again.";
 export class Problem extends Error {}
 
 export async function gateway(
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   {
     body,
