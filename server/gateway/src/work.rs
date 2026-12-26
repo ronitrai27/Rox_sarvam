@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 
-use crate::{computer, error::Error, events, jobs, news::wait_for, routes::App, settings, tools, user::User};
+use crate::{computer, error::Error, events, jobs, memory, news::wait_for, routes::App, settings, tools, user::User};
 
 const WAIT_FOR_ORDERS: Duration = Duration::from_secs(5);
 pub const MAX_THOUGHTS: i64 = 24;
@@ -60,7 +60,7 @@ pub async fn read(_: Worker, State(app): State<App>, Path(job): Path<Uuid>) -> R
     let user = owner(&app, job).await?;
     let mut tx = jobs::open(&app, &user).await?;
     jobs::still_active(&mut tx, job).await?;
-    let row = sqlx::query("SELECT task FROM jobs WHERE id = $1").bind(job).fetch_one(&mut *tx).await?;
+    let task: String = sqlx::query_scalar("SELECT task FROM jobs WHERE id = $1").bind(job).fetch_one(&mut *tx).await?;
     let changes: Vec<Value> = sqlx::query_scalar(
         "SELECT jsonb_build_object('id', id::text, 'text', data->>'text') FROM events WHERE job_id = $1 AND kind = 'changed' ORDER BY id",
     )
@@ -69,7 +69,8 @@ pub async fn read(_: Worker, State(app): State<App>, Path(job): Path<Uuid>) -> R
     .await?;
     let tools = tools::offered(&mut tx, job).await?;
     let rules = settings::find(&mut tx).await?.rules();
-    Ok(Json(json!({ "task": row.try_get::<String, _>("task")?, "changes": changes, "tools": tools, "rules": rules })))
+    let known = memory::about(&mut tx, Some(&task)).await?;
+    Ok(Json(json!({ "task": task, "changes": changes, "tools": tools, "rules": rules, "memory": known })))
 }
 
 pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json(step): Json<Step>) -> Result<StatusCode, Error> {
@@ -78,7 +79,7 @@ pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json
     jobs::still_active(&mut tx, job).await?;
 
     match step.kind.as_str() {
-        "started" | "plan" | "retrying" | "thought" | "checked" | "failed" => {}
+        "started" | "plan" | "retrying" | "thought" | "checked" | "compacted" | "failed" => {}
         "thinking" => inside_the_budget(&mut tx, job).await?,
         "done" => no_unread_change(&mut tx, job).await?,
         _ => return Err(Error::BadWish("unknown kind of step")),
@@ -94,9 +95,12 @@ pub async fn step(_: Worker, State(app): State<App>, Path(job): Path<Uuid>, Json
         sqlx::query("UPDATE jobs SET state = coalesce($2, state), tokens = tokens + $3 WHERE id = $1")
             .bind(job)
             .bind(state)
-            .bind(if step.kind == "thought" { tokens("tokens_in") + tokens("tokens_out") } else { 0 })
+            .bind(if ["thought", "compacted"].contains(&step.kind.as_str()) { tokens("tokens_in") + tokens("tokens_out") } else { 0 })
             .execute(&mut *tx)
             .await?;
+        if state == Some("done") || state == Some("failed") {
+            memory::add_job(&mut tx, job).await?;
+        }
     }
     tx.commit().await?;
     if step.kind == "done" || step.kind == "failed" {

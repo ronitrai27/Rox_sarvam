@@ -14,6 +14,7 @@ from langchain_openai import ChatOpenAI
 
 LUNA, SARVAM = "gpt-6-luna", "sarvam-105b-conversations"
 REST_S = 300
+QUEUE = InMemoryRateLimiter(requests_per_second=0.7, max_bucket_size=5)
 resting: dict[str, tuple[float, str]] = {}
 
 
@@ -26,7 +27,7 @@ class Answer:
 
 
 @cache
-def model(name: str) -> ChatOpenAI:
+def model(name: str, longest: int = 1500) -> ChatOpenAI:
     if name == LUNA:
         return ChatOpenAI(model=LUNA, timeout=45, max_retries=0)
     key = os.environ["SARVAM_API_KEY"]
@@ -36,10 +37,10 @@ def model(name: str) -> ChatOpenAI:
         api_key=key,
         default_headers={"api-subscription-key": key},
         temperature=0.2,
-        timeout=40,
+        timeout=40 if longest <= 1500 else 90,
         max_retries=1,
-        extra_body={"max_tokens": 1500},
-        rate_limiter=InMemoryRateLimiter(requests_per_second=0.7, max_bucket_size=5),
+        extra_body={"max_tokens": longest},
+        rate_limiter=QUEUE,
     )
 
 

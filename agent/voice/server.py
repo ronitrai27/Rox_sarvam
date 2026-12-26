@@ -14,6 +14,8 @@ from uuid import UUID
 
 from aiohttp import web
 
+from agents.history import History
+from agents.memory import Memory
 from voice import livekit_server
 from voice.call import LANGUAGES, MAX_CALL_S, Call
 
@@ -23,6 +25,7 @@ MAX_CALLS = 4
 KEYS = ("SARVAM_API_KEY", "APP_DATABASE_URL", "WORKER_KEY")
 log = logging.getLogger("server")
 calls: dict[str, asyncio.Task[None]] = {}
+live: dict[str, Call] = {}
 
 
 @web.middleware
@@ -50,14 +53,27 @@ async def start_call(request: web.Request) -> web.Response:
     room = f"call-{secrets.token_hex(8)}"
     token = livekit_server.room_token(room, "rox", MAX_CALL_S)
     call = Call(livekit_server.URL, token, os.environ["SARVAM_API_KEY"], user_id, language)
+    live[user_id] = call
     task = calls[user_id] = asyncio.create_task(call.run())
     task.add_done_callback(lambda done: end_call(user_id, done))
     return web.json_response({"url": livekit_server.URL, "token": livekit_server.room_token(room, "user", MAX_CALL_S)})
 
 
+async def forget(request: web.Request) -> web.Response:
+    try:
+        user_id = str(UUID((await request.json())["user_id"]))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise web.HTTPBadRequest(text="user_id is needed") from None
+    if call := live.get(user_id):
+        await call.forget()
+    else:
+        await History(user_id, None, memory=Memory(user_id)).clean()
+    return web.Response(status=204)
+
+
 def end_call(user_id: str, task: asyncio.Task[None]) -> None:
     if calls.get(user_id) is task:
-        del calls[user_id]
+        del calls[user_id], live[user_id]
     if not task.cancelled() and (error := task.exception()):
         log.error("a call crashed", exc_info=error)
 
@@ -85,6 +101,7 @@ def main() -> None:
     app = web.Application(middlewares=[no_web_pages])
     app.cleanup_ctx.append(with_livekit)
     app.router.add_post("/call", start_call)
+    app.router.add_post("/forget", forget)
     web.run_app(app, host=livekit_server.BIND, port=PORT, print=None, loop=asyncio.SelectorEventLoop())
 
 

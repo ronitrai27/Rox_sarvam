@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, Method, header::{AUTHORIZATION, CONTENT_TYPE}};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Serialize;
 use sqlx::PgPool;
@@ -13,7 +13,7 @@ use subtle::ConstantTimeEq;
 use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
-use crate::{audit, calls, composio::Composio, computer, connections, db, error::Error, events, jobs, news::News, sandbox::Sandboxes, settings, token::TokenChecker, user::User, web::Web, work};
+use crate::{audit, calls, composio::Composio, computer, connections, db, error::Error, events, forgetting, jobs, learning, memory, news::News, sandbox::Sandboxes, settings, suggestions, token::TokenChecker, user::User, web::Web, work};
 
 #[derive(Clone)]
 pub struct App {
@@ -47,6 +47,12 @@ pub fn router(app: App, web_origin: HeaderValue) -> Router {
         .route("/v1/audit", get(audit::list))
         .route("/v1/audit.csv", get(audit::export))
         .route("/v1/settings", get(settings::read).put(settings::save))
+        .route("/v1/memory", get(memory::show))
+        .route("/v1/memory/{id}", delete(forgetting::forget))
+        .route("/v1/memory/retry", post(memory::retry))
+        .route("/v1/dreams", post(memory::dream))
+        .route("/v1/suggestions", get(suggestions::list))
+        .route("/v1/suggestions/{id}/start", post(suggestions::start))
         .route("/v1/calls", post(calls::start))
         .route("/v1/connections", get(connections::list))
         .route("/v1/connections/{app}", post(connections::connect).delete(connections::disconnect))
@@ -58,6 +64,16 @@ pub fn router(app: App, web_origin: HeaderValue) -> Router {
         .route("/v1/jobs/{job}/rating", post(jobs::rate))
         .route("/v1/jobs/{job}/told", post(jobs::told))
         .route("/v1/jobs/{job}/computer", get(computer::view))
+        .route("/internal/talks", post(memory::keep))
+        .route("/internal/recall", post(memory::recall))
+        .route("/internal/episodes", get(learning::waiting))
+        .route("/internal/episodes/{id}", get(learning::read))
+        .route("/internal/episodes/{id}/taken", post(learning::taken))
+        .route("/internal/episodes/{id}/learned", post(learning::learned))
+        .route("/internal/episodes/{id}/dreamed", post(learning::dreamed))
+        .route("/internal/episodes/{id}/cleaned", post(forgetting::cleaned))
+        .route("/internal/forgotten", post(forgetting::conversation_clean))
+        .route("/internal/episodes/{id}/failed", post(learning::failed))
         .route("/internal/orders", get(work::orders))
         .route("/internal/orders/{id}/sent", post(work::order_sent))
         .route("/internal/jobs/{job}", get(work::read))

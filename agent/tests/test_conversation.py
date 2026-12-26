@@ -10,7 +10,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.checkpoint.memory import InMemorySaver
 
 from agents.desk import Desk
-from agents.history import COMPACT_AFTER, KEEP, History
+from agents.history import COMPACT_AFTER, History, tokens
+from agents.memory import Memory, pack
 from agents.orchestrator import Context, Orchestrator, job_tools
 from voice.conversation import Conversation
 from voice.language import LanguageCheck
@@ -111,9 +112,9 @@ class FakeIntent:
 
 
 class Live:
-    def __init__(self, answers, saver=None, wait=0):
+    def __init__(self, answers, saver=None, wait=0, memory=None):
         self.events, self.model = [], Model(answers=answers, seen=[], wait=wait)
-        self.history = History("user-1", self.model, saver or InMemorySaver())
+        self.history = History("user-1", self.model, saver or InMemorySaver(), memory)
         self.desk = FakeDesk()
         self.speaker, self.tts = FakeSpeaker(), FakeTTS()
         self.talk = Conversation(
@@ -290,19 +291,136 @@ def test_the_next_call_remembers_this_one():
     run(go)
 
 
-def test_a_long_history_is_summarised():
+class FakeMemory(Memory):
+    """A gateway that can be down, can fail to learn, and can hear that the user made ROX forget."""
+
+    def __init__(self, text="", learns=True, down=False):
+        super().__init__("user-1")
+        self.known, self.learns, self.down = text, learns, down
+        self.kept, self.forget_at, self.confirmed = {}, None, False
+
+    async def load(self, episodes):
+        self.loaded = not self.down
+        if self.down:
+            return set()
+        self.text, self.forgotten_at = self.known, self.forget_at
+        return set(episodes) if self.learns else set()
+
+    async def keep(self, batch):
+        if self.down:
+            return batch
+        self.kept[batch["key"]] = [part["text"] for part in batch["said"]]
+        return batch | {"state": "accepted", "episode": f"episode-{batch['key']}", "said": []}
+
+    async def forgotten(self):
+        self.confirmed, self.forget_at, self.forgotten_at = True, None, None
+
+    def words(self):
+        return [text for part in self.kept.values() for text in part if text.startswith("Line")]
+
+
+async def talk(live, lines, size=0):
+    for number in range(lines):
+        live.say(f"Line {number} " + "word " * size)
+        await live.silence()
+
+
+def test_a_long_call_is_summarised_and_every_word_reaches_the_memory_once():
     async def go():
-        async with Live({"Update the memory": "Asha is avoiding her taxes."}) as live:
-            for number in range(COMPACT_AFTER // 2 + 1):
-                live.say(f"Line {number}")
-                await live.silence()
+        memory, lines = FakeMemory(), COMPACT_AFTER // 100 + 3
+        async with Live({"Update the notes": "Asha is avoiding her taxes."}, memory=memory) as live:
+            await talk(live, lines, 80)
             await live.until(lambda: live.history.summary)
-            assert len(live.history.messages()) <= KEEP + 1
+            assert tokens(live.history.messages()) <= COMPACT_AFTER and len(memory.kept) == 1
             live.say("Next")
             await live.silence()
             assert "avoiding her taxes" in live.asked("Next")[0][0].text
+        assert len(memory.words()) == len(set(memory.words())) == lines
 
     run(go)
+
+
+def test_words_that_were_compacted_while_the_gateway_was_down_arrive_later():
+    async def go():
+        saver, lines = InMemorySaver(), COMPACT_AFTER // 100 + 3
+        async with Live({"Update the notes": "Notes."}, saver, memory=FakeMemory(down=True)) as live:
+            await talk(live, lines, 80)
+            await live.until(lambda: live.history.summary)
+        memory = FakeMemory()
+        async with Live({}, saver, memory=memory) as live:
+            await live.until(lambda: len(memory.words()) == lines)
+            assert len(set(memory.words())) == lines
+            assert all(batch["state"] == "accepted" and not batch["said"] for batch in live.history.batches)
+
+    run(go)
+
+
+def test_the_next_call_starts_from_the_memory_and_the_last_words():
+    async def go():
+        saver, first, second = InMemorySaver(), FakeMemory(), FakeMemory("About them:\n- Is called Asha.")
+        async with Live({}, saver, memory=first) as live:
+            await talk(live, 8)
+        assert len(first.kept) == 1
+        async with Live({}, saver, memory=second) as live:
+            live.say("Who am I?")
+            await live.silence()
+            system, *words = live.asked("Who")[0]
+            assert "Is called Asha" in system.text and "never spoken" not in system.text
+            assert words[0].text.startswith("Line 5")
+        assert list(second.kept.values()) == [["Who am I?", "Okay."]]
+
+    run(go)
+
+
+def test_a_failed_episode_keeps_its_own_words_in_the_conversation():
+    async def go():
+        saver = InMemorySaver()
+        for memory in (FakeMemory(), FakeMemory(learns=False)):
+            async with Live({}, saver, memory=memory) as live:
+                await talk(live, 5)
+                last = len(live.history.messages())
+        assert last == 21
+
+    run(go)
+
+
+def test_forgetting_empties_the_conversation_but_hands_over_first():
+    async def go():
+        saver, memory = InMemorySaver(), FakeMemory()
+        async with Live({}, saver, memory=memory) as live:
+            await talk(live, 3)
+            memory.forget_at = time.time() * 1000
+            await live.history.forget()
+            assert live.history.messages() == [] and memory.confirmed and len(memory.words()) == 3
+            await talk(live, 1)
+            assert len(live.asked("Line 0")[-1]) == 2
+        assert "Line 2" not in str(list(saver.list({"configurable": {"thread_id": "user-1"}}, limit=1)))
+
+    run(go)
+
+
+def test_forgetting_is_not_confirmed_while_old_words_still_wait():
+    async def go():
+        memory = FakeMemory()
+        async with Live({}, memory=memory) as live:
+            await talk(live, 3)
+            memory.forget_at = time.time() * 1000
+            real, memory.keep = memory.keep, lambda batch: asyncio.sleep(0, batch)
+            await live.history.forget()
+            assert not memory.confirmed and live.history.messages() == []
+            memory.keep = real
+            await talk(live, 1)
+            await live.until(lambda: memory.confirmed)
+
+    run(go)
+
+
+def test_long_words_are_cut_into_parts_the_gateway_takes():
+    message = HumanMessage("नमस्ते " * 6000, id="m1")
+    batches = pack([message])
+    assert len(batches) > 1 and all(sum(len(part["text"].encode()) for part in batch["said"]) <= 30_000 for batch in batches)
+    assert "".join(part["text"] for batch in batches for part in batch["said"]) == message.text
+    assert pack([HumanMessage("Haan", id="m2")])[0]["state"] == "learned"
 
 
 START = {"name": "start_job", "args": {"say": "On it.", "title": "Mail", "task": "Read the mail", "apps": ["web"], "may_send": False}}

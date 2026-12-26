@@ -11,6 +11,7 @@ from livekit import rtc
 from agents.desk import Desk
 from agents.history import History
 from agents.intent import Intent
+from agents.memory import Memory
 from agents.orchestrator import Orchestrator, sarvam
 from voice.conversation import Conversation
 from voice.ears import FRAME_MS, Ears
@@ -57,7 +58,7 @@ class Call:
             self.speaker,
             self.tts,
             Orchestrator(),
-            History(user_id, sarvam(max_tokens=600)),
+            History(user_id, sarvam(max_tokens=600), memory=Memory(user_id)),
             self.languages,
             self.intent,
             Desk(user_id),
@@ -94,6 +95,9 @@ class Call:
             await self.intent.close()
             await self.room.disconnect()
             log.info("call over: %d turns, %.0f s heard, %d letters spoken", self.ears.turns, self.stt.seconds, self.tts.letters)
+
+    async def forget(self) -> None:
+        await self.conversation.history.forget()
 
     def tell_page(self, event: dict[str, Any]) -> None:
         self.events.put_nowait(event)

@@ -2,7 +2,10 @@
 import { LoadingCreature } from "@/modules/brand/Loader";
 import type { Saved } from "./useSettings";
 
-export function Waiting({ problem, load }: Saved) {
+export function Waiting({
+  problem,
+  load,
+}: Pick<Saved, "problem"> & { load: () => void }) {
   if (!problem) {
     return (
       <div className="grid h-48 place-items-center">

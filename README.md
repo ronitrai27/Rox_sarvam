@@ -57,6 +57,8 @@ Stop with `docker compose down`. Add `-v` to delete the data too. Ports 3000, 80
 - **Keep your work in order.** Google Tasks, Notion pages and databases, Slack messages, Calendly links and Linear issues.
 - **Show every step.** Each search, click and tool call appears live, and stays there as a trace.
 - **Keep an audit log.** Every step, tool call, approval and sign-in is in one table you can search, filter and export as CSV.
+- **Remember you.** After a call or a task it learns what matters: your facts, habits, goals and how you like things. See it all in the settings, and make it forget anything.
+- **Dream at night.** At midnight it tidies its memory and suggests four or five tasks for you. One tap starts one.
 - **Work your way.** Write its persona, teach it skills, and start a call with **Alt + R**.
 - **Ask before it acts.** Sending an email, posting on Slack, changing your calendar or submitting a form waits for your yes to exactly that content.
 - **Survive a crash.** Every step is saved in Temporal, so a restarted worker goes on from the last finished one.
@@ -110,9 +112,9 @@ ROX runs on four Sarvam products: **Sarvam 105B, Saaras, Prism and Bulbul**.
 
 | Product | Its job |
 |---|---|
-| **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long histories in the background, and summarises while the agent reflects on its memory |
+| **Sarvam 105B** | The fallback model: when the frontier model hits its API limit or gets slow, ROX switches to 105B. It also compacts long calls and jobs in the background, learns from them, and dreams at night |
 | **Saaras v4** (speech to text) | You speak a task to any agent, in an Indian language or code-mixed speech |
-| **Sarvam Prism** (fast decisions) | Tells which language you just spoke, also when Punjabi arrives in Latin letters, so ROX answers in it. Also checks an answer from the web before you get it |
+| **Sarvam Prism** (fast decisions) | Tells which language you just spoke, also when Punjabi arrives in Latin letters, so ROX answers in it. Also checks an answer from the web before you get it, and every memory against your exact words |
 | **Bulbul v4** (text to speech) | Each agent has its own voice and speaks its reports |
 
 ## Tech stack

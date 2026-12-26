@@ -18,11 +18,11 @@ const ACTIVE: &str = "state IN ('queued', 'running', 'waiting')";
 
 #[derive(Deserialize)]
 pub struct Wish {
-    id: Uuid,
-    title: String,
-    task: String,
-    apps: Vec<String>,
-    may_send: bool,
+    pub id: Uuid,
+    pub title: String,
+    pub task: String,
+    pub apps: Vec<String>,
+    pub may_send: bool,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +42,14 @@ pub struct Opinion {
 }
 
 pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -> Result<StatusCode, Error> {
+    let mut tx = open(&app, &user).await?;
+    create(&mut tx, &wish).await?;
+    tx.commit().await?;
+    tracing::info!(user = %user.id, job = %wish.id, "job started");
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn create(tx: &mut Transaction<'_, Postgres>, wish: &Wish) -> Result<(), Error> {
     let (title, task) = (wish.title.trim(), wish.task.trim());
     if title.is_empty() || task.is_empty() || title.len() > 300 || task.len() > 8000 {
         return Err(Error::BadWish("a job needs a short title and a task"));
@@ -50,15 +58,14 @@ pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -
         return Err(Error::BadWish("a job needs at least one app ROX knows"));
     }
 
-    let mut tx = open(&app, &user).await?;
     let active: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM jobs WHERE id <> $1 AND {ACTIVE}"))
         .bind(wish.id)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut **tx)
         .await?;
     if active >= MAX_ACTIVE {
         return Err(Error::Refused("three jobs are already running"));
     }
-    let guest: bool = sqlx::query_scalar("SELECT email IS NULL FROM users").fetch_one(&mut *tx).await?;
+    let guest: bool = sqlx::query_scalar("SELECT email IS NULL FROM users").fetch_one(&mut **tx).await?;
     let limit = if guest { GUEST_TOKENS } else { TOKENS };
     let new = sqlx::query(
         "INSERT INTO jobs (id, title, task, apps, may_send, token_limit) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
@@ -69,16 +76,14 @@ pub async fn start(State(app): State<App>, user: User, Json(wish): Json<Wish>) -
     .bind(&wish.apps)
     .bind(wish.may_send)
     .bind(limit)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     if new.rows_affected() == 1 {
         let data = json!({ "title": title, "task": task, "apps": wish.apps, "token_limit": limit });
-        events::add(&mut tx, wish.id, "queued", "queued", data).await?;
-        order(&mut tx, wish.id, "start").await?;
+        events::add(tx, wish.id, "queued", "queued", data).await?;
+        order(tx, wish.id, "start").await?;
     }
-    tx.commit().await?;
-    tracing::info!(user = %user.id, job = %wish.id, "job started");
-    Ok(StatusCode::ACCEPTED)
+    Ok(())
 }
 
 pub async fn answer(State(app): State<App>, user: User, Path(job): Path<Uuid>, Json(answer): Json<Answer>) -> Result<StatusCode, Error> {

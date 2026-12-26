@@ -120,8 +120,8 @@ class Conversation:
             for task in [*self.tasks, saving, following]:
                 task.cancel()
             await asyncio.gather(*self.tasks, saving, following, return_exceptions=True)
-            await self.desk.close()
             await self.history.close()
+            await self.desk.close()
 
     def on_ears(self, event: dict[str, Any]) -> None:
         match event["type"]:
@@ -272,7 +272,7 @@ class Conversation:
                 _, must_act = await asyncio.gather(learning, self.intent.wants_work(messages, apps, missing, board))
             else:
                 await learning
-        context = Context(NAMES[self.language], self.history.summary, extra, board, apps, missing, may_act, must_act, working, self.desk.rules)
+        context = Context(NAMES[self.language], self.history.summary, extra, board, apps, missing, may_act, must_act, working, self.desk.rules, self.history.known())
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
         try:

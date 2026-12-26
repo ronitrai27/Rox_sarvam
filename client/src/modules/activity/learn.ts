@@ -136,6 +136,19 @@ function next(job: Job, event: GatewayEvent): Job {
               "Checked by Sarvam Prism",
             ],
       });
+    case "compacted":
+      return {
+        ...add({
+          kind: "note",
+          title: "Shortened its notes to save tokens",
+          text: data.text,
+          lines: [
+            `From about ${data.before.toLocaleString("en-IN")} to ${data.after.toLocaleString("en-IN")} tokens`,
+            `Written by ${MODELS[data.model] ?? data.model}`,
+          ],
+        }),
+        tokens: job.tokens + data.tokens_in + data.tokens_out,
+      };
     case "changed":
       return add({
         kind: "note",

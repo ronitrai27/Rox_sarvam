@@ -28,6 +28,7 @@ export const COLORS: Record<string, string> = {
   Problem: "bg-red-50 text-red-700 ring-red-200",
   Call: "bg-pink-50 text-pink-700 ring-pink-200",
   Connection: "bg-cyan-50 text-cyan-800 ring-cyan-200",
+  Memory: "bg-amber-50 text-amber-800 ring-amber-200",
   Settings: "bg-stone-50 text-stone-700 ring-stone-200",
   "Sign in": "bg-stone-50 text-stone-700 ring-stone-200",
   Export: "bg-stone-50 text-stone-700 ring-stone-200",

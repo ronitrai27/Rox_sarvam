@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityPanel } from "@/modules/activity/ActivityPanel";
 import { Computer } from "@/modules/activity/Computer";
 import { useActivity } from "@/modules/activity/useActivity";
+import { Suggestions } from "@/modules/suggestions/Suggestions";
 import { Captions } from "./Captions";
 import { Controls } from "./Controls";
 import { useAgent } from "./useAgent";
@@ -50,6 +51,7 @@ export function Agent({ signedIn }: { signedIn: boolean }) {
           </p>
         )}
         <Captions {...view} />
+        {signedIn && view.status === "off" && <Suggestions />}
         <Controls
           signedIn={signedIn}
           view={view}

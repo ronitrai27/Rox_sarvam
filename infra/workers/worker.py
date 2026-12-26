@@ -1,4 +1,4 @@
-"""Runs the background jobs. It takes new orders from the gateway to Temporal, and does the steps Temporal hands back.
+"""Runs the background jobs, and the learning and dreaming. It takes new orders from the gateway to Temporal, and does the steps Temporal hands back.
 
 Run it from infra/workers/:  uv run --env-file ../../.env python worker.py
 Without TEMPORAL_API_KEY it uses a local Temporal server instead of Temporal Cloud.
@@ -20,10 +20,12 @@ from temporalio.worker import Worker
 import gateway
 from agent import build, fail
 from job import Job
+from learning import Learning, give_up, think_back
 from locked import locked
 
 QUEUE = os.environ.get("TEMPORAL_QUEUE", "rox-jobs")
 KEYS = ("TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE", "WORKER_KEY", "SARVAM_API_KEY")
+LOOK_FOR_EPISODES_S = 5
 log = logging.getLogger("worker")
 
 
@@ -64,6 +66,23 @@ async def carry_orders(client: Client) -> None:
             await asyncio.sleep(2)
 
 
+async def carry_episodes(client: Client) -> None:
+    while True:
+        try:
+            for episode in await gateway.call("GET", "episodes"):
+                await client.start_workflow(
+                    Learning.run,
+                    args=[episode["id"], episode["kind"]],
+                    id=f"learning-{episode['id']}",
+                    task_queue=QUEUE,
+                    id_conflict_policy=WorkflowIDConflictPolicy.USE_EXISTING,
+                )
+                await gateway.call("POST", f"episodes/{episode['id']}/taken")
+        except (httpx.HTTPError, gateway.Refused, RPCError) as error:
+            log.warning("learning waits, trying again: %s: %s", type(error).__name__, str(error)[:200])
+        await asyncio.sleep(LOOK_FOR_EPISODES_S)
+
+
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -79,9 +98,11 @@ async def main() -> None:
         data_converter=locked(os.environ["WORKER_KEY"]),
     )
     plugin = LangGraphPlugin(graphs={"job": build()})
-    async with Worker(client, task_queue=QUEUE, workflows=[Job], activities=[fail], plugins=[plugin]):
+    async with Worker(
+        client, task_queue=QUEUE, workflows=[Job, Learning], activities=[fail, think_back, give_up], plugins=[plugin]
+    ):
         log.info("ready, queue %s", QUEUE)
-        await carry_orders(client)
+        await asyncio.gather(carry_orders(client), carry_episodes(client))
 
 
 if __name__ == "__main__":
